@@ -83,9 +83,17 @@ for m in g.monsters:
     m.claim(g.claims)
 g.monsters = []
 g.claims = {}
-near = Monster((cell_center(12, 12)[0] + 60, cell_center(12, 12)[1]), 0.0)
-far = Monster((1200.0, 950.0), 0.0)
+near = Monster((cell_center(12, 12)[0] + 60, cell_center(12, 12)[1]), 60.0)
+far = Monster((1200.0, 950.0), 60.0)
 g.monsters = [near, far]
+
+# 2026-11-29 作者定：任务完成的那一刻起怪物**原地定住**，不许再移动；之后才轮到清屏波。
+# 以前它们会被光牵着往坛心漂 —— 「码都写完了还从黑域上滑过去」。
+stop0 = (near.pos.x, near.pos.y)
+run_for(g, 0.2)
+check("通关后怪物原地定住（不会再从黑域上滑过去）",
+      (near.pos.x, near.pos.y) == stop0,
+      "%r -> %r" % (stop0, (near.pos.x, near.pos.y)))
 
 g.player.cell = (12, 12)
 g.player.pos.update(cell_center(12, 12))

@@ -24,33 +24,34 @@ import sys
 
 import pygame
 
-from src import assets, lang, sfx, story
+from src import assets, lang, settings, sfx, story
 from src.board import Board
 from src.config import (
     BANNER_TIME, BOARDS, BOARD_ORDER, CALL_RANGE_PX, CELL, CLEAR_WAVE_HOLD, CLEAR_WAVE_SPEED, C_BG, C_MIRAGE, C_MONSTER, C_OLDMAN,
+    AWAKEN_TIME,
     C_PLAYER, C_PURPLE, CLOSE_RANGE_PX, DEBRIS_ANGLE, DEBRIS_DEATH, DEBRIS_DRAG, DEBRIS_SHRINK,
     DEBRIS_POP, DEBRIS_PULL, DEBRIS_PULL_EASE, DEBRIS_UP, FPS,
-    GAP_SECONDS, GRID_N, HEALTH_MAX, HINT_TIME, HIT_DAMAGE, INTRO_FADE, INTRO_FALL, INTRO_SHOW, MIRAGE_ALPHA_MAX,
+    GAP_SECONDS, GRID_N, HEALTH_MAX, HINT_TIME, STUCK_TIP_SECONDS, HIT_DAMAGE, INTRO_FADE, INTRO_FALL, INTRO_SHOW, MIRAGE_ALPHA_MAX,
     CLEAR_GLOW_TIME, MINI_WAVE_REACH, DLG_CPS, DLG_FONT, DLG_LAST_MIN_SHOW, DLG_NAME_FONT, INTRO_TOTAL,
     ITEM_PICK_RANGE,
     ITEM_RISE_TIME, MONO_CPS, MONO_FADE_OUT, MONO_FONT, MONO_REPEAT_GAP, MONOLOGUE_TIME, OLDMAN_CELL,
     TOAST_GAP, TOAST_MAX, TOAST_TIME,
     OLDMAN_BLAST_RADIUS, OLDMAN_HP, OLDMAN_REVIVE_HP,
     OLDMAN_REVIVE_RANGE, OLDMAN_REVIVE_TIME, PROMPT_FONT,
-    OLDMAN_CELL_ACT1, OLDMAN_LEAVE_SPEED, OLDMAN_RUN_SPEED, OLD_MAN_CODE, PLAYER_GLOW_R, PLAYER_START_CELL, RED_RADIUS,
+    OLDMAN_CELL_ACT1, OLDMAN_LEAVE_SPEED, OLDMAN_RUN_SPEED, DIALOG_STEP_TIME, OLD_MAN_CODE, PLAYER_GLOW_R, PLAYER_START_CELL, RED_RADIUS,
     RED_SPAWN_ACCEL, RED_SPAWN_ACCEL_PERIOD, RED_SPAWN_PER_MIN,
     RED_SPD_JITTER,
     GREEN_FIRST_DELAY, GREEN_HIT_DAMAGE, GREEN_SPAWN_PER_MIN, GREEN_SPEED,
     TIME_SLOW_DURATION, TIME_SLOW_FACTOR, TIME_SLOW_CD, DASH_DIST, DASH_CD, DECOY_LIFE, DECOY_HP, DECOY_CD,
-    RED_SPEED, REWARD_DELAY, REWARD_WAIT, SC_B, SC_ENTER, SC_ESC, SC_F1, SC_J, SC_K, SC_KP_ENTER,
-    SC_H, SC_I, SC_Q, SC_E, SC_F, SC_G, SC_M, SC_SHIFT, SC_SPACE, SC_T, SC_U, SC_UP, SC_DOWN, SC_W, SC_S, SHAKE_LEAD, SHAKE_SEQ, SHAKE_STEP, SPAWN_ORIGIN,
+    RED_SPEED, REWARD_DELAY, REWARD_WAIT, SWORD_TRY_SECONDS, SWORD_AFTER_TRY, SC_B, SC_ENTER, SC_ESC, SC_F1, SC_J, SC_K, SC_KP_ENTER,
+    SC_H, SC_I, SC_Q, SC_E, SC_F, SC_LEFT, SC_RIGHT, SC_M, SC_SHIFT, SC_SPACE, SC_T, SC_U, SC_UP, SC_DOWN, SC_W, SC_S, SHAKE_LEAD, SHAKE_SEQ, SHAKE_STEP, SPAWN_ORIGIN,
     SPAWN_PX,
     SCRIBE_FLASH, SCRIBE_PAUSE, SCRIBE_WALK_SPEED, FORMAT_HOLD_TIME, SPREAD_TIME, STAIN_DAMAGE, STAIN_LIMIT,
     SWORD_CD, SWORD_KNOCKBACK_SPEED, SWORD_KNOCKBACK_TIME, SWORD_RANGE, SWORD_SWING_TIME, TARGET_N,
     TARGET_OFFSET,
-    THREAT_TIME, VALID, WHITE, YELLOW_BITE_DAMAGE, YELLOW_FIRST_DELAY, YELLOW_PLAYER_DAMAGE,
+    DIRTY, MIRAGE_FADE, THREAT_TIME, VALID, WHITE, YELLOW_BITE_DAMAGE, YELLOW_FIRST_DELAY, YELLOW_PLAYER_DAMAGE,
     YELLOW_MAX, YELLOW_SPAWN_PER_MIN,
-    ANOMALY_MISS_LIMIT, TUTORIAL_MOVE_SECONDS, WINDOW_H, WINDOW_W,
+    ANOMALY_MISS_LIMIT, TUTORIAL_MOVE_SECONDS, TUTORIAL_MAX_SECONDS, WINDOW_H, WINDOW_W,
     A2_OPEN_SECONDS, PURPLE_FIRST_DELAY, PURPLE_HIT_DAMAGE,
     PURPLE_SPAWN_PER_MIN_ACT4,
     MIRAGE_RADIUS_ACT4, ALMOST_OWE, ERODE_BLOCKS, PURPLE_SPAWN_PER_MIN_ACT5, SCAN_TIME,
@@ -64,7 +65,7 @@ from src.grid import altar_center, cell_center
 from src.input_state import InputState
 from src.qr import (ERROR_TOLERANCE, core_board_of, finder_cores, format_dark_cells, generate_target,
                     make_qr, module_table, required_cells, structural_black_cells)
-from src.ui import (PAUSE_OPTIONS, dialog_char_total, draw_dead, draw_dialog, draw_end, draw_hud,
+from src.ui import (PAUSE_OPTIONS, dialog_char_total, draw_dead, draw_dialog, draw_end, draw_hud, draw_map_card, title_lang_rects,
                     draw_pause, draw_title, draw_world, make_stain_tile)
 
 WEB = sys.platform == "emscripten"      # pygbag / WebAssembly：音频改读预渲染 wav
@@ -212,7 +213,7 @@ class _Audio:
 
 
 class Game:
-    def __init__(self, window):
+    def __init__(self, window, load_settings=True):
         self.window = window
         self.canvas = pygame.Surface((WINDOW_W, WINDOW_H))
         self.screen = self.canvas
@@ -230,6 +231,10 @@ class Game:
         self.lang = lang.LANG
         self._font_sets = {"en": self._make_fonts(None)}   # 中文那套第一次切过去才建（省启动时间）
         self.apply_fonts(self.lang)
+        if load_settings:                                  # 上次选的语言（桌面写盘 / 网页 localStorage）
+            saved = settings.load_lang()
+            if saved and saved != self.lang:
+                self.set_language(saved, remember=False)
 
         # 复用贴图（每帧新建 Surface 会掉帧）
         self.mirage_tile = pygame.Surface((CELL, CELL), pygame.SRCALPHA)
@@ -275,12 +280,17 @@ class Game:
         self.oldman = None
         self.oldman_turned = False
         self.call_armed = False                       # T 呼叫提示已激活：靠近老者后保持到对话开始
+        self.opening_done = False                     # 第一幕开场「老者赶走两只红怪」已经播完
+        self.talked = False                           # 第一幕：跟老者说过话（教程第 1 步）
+        self.dlg_back = "FREE_ROAM"                   # 对话结束后回到哪个相位
         self.has_sword = False                        # 第二幕收尾拿到（M2 才能用）
+        self.sword_practice = False                   # 第二幕收尾捡到剑：这一段是「练剑时间」
+        self.sword_tried = False                      # 这一段里有没有挥过（挥了就早一点收尾）
+        self.sword_try_t = None                       # 第一次挥剑的时刻（reward_t）
         # 道具（2026-11-16 作者定：每幕一个新，固定字母键）
         self.has_time_slow = False                    # 时停(E)：第二幕解锁
         self.has_dash = False                         # 冲刺(Q)：第三幕解锁
         self.has_decoy = False                        # 诱饵(F)：第四幕解锁（CD 技能，2026-11-19）
-        self.scroll_count = 0                         # 修复卷轴(G)：一次性，每幕补 1
         self.time_slow_t = 0.0                        # 时停剩余时长（>0 正在生效）
         self.time_slow_cd = 0.0                       # 时停冷却
         self.dash_cd = 0.0                            # 冲刺冷却
@@ -390,6 +400,12 @@ class Game:
         self.teach_taught = set()             # 去重：每个 kind 整局只播一次
         self.teach_pending = ""               # 排队中：当前动画播完+间隔后再放
         self.teach_gap_t = 0.0                # 两条动画之间的间隔计时
+        # 第一幕上手兜底（2026-11-27）：卡住提示
+        self.stuck_t = 0.0                    # 距上一次写下黑域过了多久
+        self.stuck_said = False
+        self.talk_block_said = False    # 「涂满了但没跟老者说话」只提示一次
+        self.obj_flash_t = 0.0                # 目标条「刚有进展」的强调色余晖
+        self.fade_tip_t = 0.0                 # 「灰域会褪」在目标条上的停留时间
 
         # 教程
         self.move_time = 0.0
@@ -398,6 +414,10 @@ class Game:
         self.looked = False             # 「认真看过一次地面」：T 的提示要等它
         self.taught_write = False       # 第一笔落下去之前，一直教「站在灰上按 J」
         self.tut_t = 0.0                # 教程计时：站着不动的玩家也得收到提示
+        self.tut_moved = False          # 教程第一步（走）是否已完成（2026-11-27 三步门槛）
+        self.stain_demoed = False       # 教程里「故意写错一格」是否已经示范过（第四步）
+        self.stain_erased = False       # 那格脏格是否已经擦掉（第五步）
+        self.tut_stains0 = 0            # 示范前累计的脏格数：示范犯的错不算进额度
         self.anomaly_miss = 0
         self.stain_warned = False
         self.wipe_warned = False                     # 第二幕：第一次被清行的独白只放一次
@@ -417,6 +437,7 @@ class Game:
         self.dlg_i = 0
         self.dlg_t = 0.0
         self.dlg_phase = "talk"
+        self.dlg_walk_to = None                        # 以 "approach" 相位走近的目标格（2026-11-29）
         self.dlg_run_t = 0.0
         self.dlg_hold = 0.0
         self.dlg_t = 0.0
@@ -430,6 +451,7 @@ class Game:
         self.items = []
         self.has_bag = False
         self.has_map = False
+        self.map_card = False                         # 进第二圣坛时那一下「翻地图」的卡片（2026-12-01）
         self.reward_phase = None
         self.reward_t = 0.0
         self.spread_r = 0.0
@@ -447,6 +469,11 @@ class Game:
         # 第一幕：圣坛是**四块分裂的**，只有左下（出生那块）通着。
         # 每复原一块，下一块就接回来（见 start_next_board()）——2026-11-14 重做。
         self.act1_wave = 1
+        self.stuck_t = 0.0
+        self.stuck_said = False
+        self.talk_block_said = False    # 「涂满了但没跟老者说话」只提示一次
+        self.obj_flash_t = 0.0
+        self.fade_tip_t = 0.0
         self.boards_open = ["BL"] if self.act == 1 else None
         self.must = self.board_cells(BOARD_ORDER[0]) if self.act == 1 else set(self.must_all)
         self.board = Board(self.target, self.must, self.boards_open)
@@ -455,6 +482,9 @@ class Game:
         self.oldman = OldMan(OLDMAN_CELL_ACT1, facing=0)
         self.oldman_turned = False
         self.call_armed = False
+        self.opening_done = False               # 开场演出在出生时播（2026-11-28）
+        self.talked = False                     # 教程第 1 步：走过去跟他说句话
+        self.dlg_back = "FREE_ROAM"
         self.health = HEALTH_MAX
         self.monsters = []
         self.purples = []
@@ -494,6 +524,10 @@ class Game:
         self.looked = False             # 「认真看过一次地面」：T 的提示要等它
         self.taught_write = False       # 第一笔落下去之前，一直教「站在灰上按 J」
         self.tut_t = 0.0                # 教程计时：站着不动的玩家也得收到提示
+        self.tut_moved = False          # 教程第一步（走）是否已完成（2026-11-27 三步门槛）
+        self.stain_demoed = False       # 教程里「故意写错一格」是否已经示范过（第四步）
+        self.stain_erased = False       # 那格脏格是否已经擦掉（第五步）
+        self.tut_stains0 = 0            # 示范前累计的脏格数：示范犯的错不算进额度
         self.anomaly_miss = 0
         self.stain_warned = False
         self.wipe_warned = False
@@ -513,7 +547,6 @@ class Game:
         self.has_bag = self.has_map = self.has_sword = False
         self.end_line = ""                           # 上一局的结局副标题不能带进新一局（第二圣坛同样是结局页）
         self.has_time_slow = self.has_dash = self.has_decoy = False
-        self.scroll_count = 0
         self.time_slow_t = self.time_slow_cd = 0.0
         self.dash_cd = self.decoy_cd = 0.0
         self.decoys = []
@@ -726,7 +759,6 @@ class Game:
             self.has_dash = True                      # 第三幕：冲刺(Q)
         if act >= 4:
             self.has_decoy = True                     # 第四幕：诱饵(F)，CD 技能
-        self.scroll_count = 1 if act >= 5 else 0      # 第五幕：修复卷轴(G)，每幕 1 个
         if act <= 5:
             self.audio.play_music("act%d" % act)      # 每幕一条环境循环（第二圣坛沿用尾声音乐）
 
@@ -848,8 +880,6 @@ class Game:
         self.state = "BATTLE"
         self.spawn_rate = RED_SPAWN_PER_MIN
         self.say(story.A5_M1)
-        self.mumble(story.A5_SCROLL)                 # 心声：修复卷轴(G) 解锁
-        self.show_awaken("scroll")                   # 觉醒横幅
         self.audio.play("clear")
         self.checkpoint = self.make_checkpoint()
 
@@ -857,18 +887,14 @@ class Game:
         """第五幕结局页 → **第二圣坛**（2026-11-25 作者定）。
 
         没有怪、没有侵蚀、没有脏格：唯一要做的事是把老者的码补完。
-        骨架（定位 / 定时 / 格式 / 暗模块，124 格）已经留在坛上 —— 他记得结构；
-        缺的是数据区（106 格），也就是「他记不住的那些字」。和网页两段记忆正好对应：
-        I 是骨架，II 是数据区。
+        **2026-12-01 作者定：坛上一格黑都不留，整张码（230 格）都要玩家自己涂。**
+        （旧版预置了 124 格骨架、只补 106 格数据区；现在「骨架也要你写」。）
         """
         self._begin_act(6)
         self.target = make_qr(OLD_MAN_CODE)
         self.must_all = required_cells(self.target, act=4)      # 230 个黑格
-        skel = structural_black_cells(self.target)              # 124 骨架
-        self.must = set(self.must_all) - skel                   # 106 数据区
+        self.must = set(self.must_all)                          # 全都要写，没有预置骨架
         self.board = Board(self.target, self.must)
-        for (r, c) in skel:                                     # 骨架预先写黑
-            self.board.state[r][c] = VALID
         self.board.set_must(self.must)
 
         self.repair_cells = set()
@@ -890,8 +916,10 @@ class Game:
         self.reveal_used = True
         self.taught_write = True
         self.audio.play_music("end")
-        self.show_hint(story.HINT_SWEEP, 6.0)
+        # 2026-12-01 作者：第二圣坛不要「按住 [J] 扫灰域」那条提示 —— 这里已经不看灰域了
+        # （数据区由地图一直亮着），那句话只适合第四幕。
         self.say(story.ACT6_M1)
+        self.map_card = True                             # 这句心声还挂着的时候，屏幕上是那张地图
         self.checkpoint = self.make_checkpoint()
 
     def enter_altar2_scan(self):
@@ -1228,7 +1256,6 @@ class Game:
             "time_slow": self.has_time_slow,   # 道具：跨检查点保留解锁状态
             "dash": self.has_dash,
             "decoy": self.has_decoy,          # 道具：跨检查点保留解锁状态
-            "scroll": self.scroll_count,
         }
 
     def restore_checkpoint(self):
@@ -1263,7 +1290,6 @@ class Game:
         self.has_time_slow = cp.get("time_slow", False)
         self.has_dash = cp.get("dash", False)
         self.has_decoy = cp.get("decoy", False)
-        self.scroll_count = cp.get("scroll", 0)
         self.time_slow_t = 0.0
         self.time_slow_cd = 0.0
         self.dash_cd = 0.0
@@ -1272,6 +1298,8 @@ class Game:
         self.thread_bridge = None
         self.thread_cast_t = 0.0
         self.spawn_acc = 0.0
+        self.swing_t = 0.0                               # 剑气是瞬态，别跟着检查点活下来
+        self.sword_cd = 0.0
         self.player.reset()
         self.hint_text, self.hint_t = "", 0.0
         self.reset_mono()
@@ -1392,8 +1420,10 @@ class Game:
         self.banner_t = secs
         self.banner_total = secs
 
-    def show_awaken(self, kind, secs=3.0):
-        """天赋觉醒横幅：屏幕中央浮出技能图标 + 名字 + 按键，不冻世界。"""
+    def show_awaken(self, kind, secs=None):
+        """天赋觉醒横幅：图标 + 名字 + 按键 + 效果说明，不冻世界（时长见 AWAKEN_TIME）。"""
+        if secs is None:
+            secs = AWAKEN_TIME
         self.awaken_kind = kind
         self.awaken_t = secs
         self.awaken_total = secs
@@ -1402,6 +1432,10 @@ class Game:
         """按键教学动画：独立窗口键帽 + 角色演示。每个 kind 整局只播一次；
         有动画在播或处于间隔期时不打断，改为排队等它播完再放。"""
         if kind in self.teach_taught:
+            return
+        if self.awaken_t > 0:
+            # 觉醒横幅正在播：排队等它读完（否则两块浮层叠在屏幕中央）
+            self.teach_pending = kind
             return
         if self.teach_t > 0 or self.teach_gap_t > 0:
             self.teach_pending = kind           # 不打断当前动画：排队
@@ -1455,7 +1489,10 @@ class Game:
             return
 
         if st == "TITLE":
-            if sc in (SC_ENTER, SC_KP_ENTER, SC_SPACE):
+            if sc in (SC_LEFT, SC_RIGHT):             # 封面选语言（2026-11-30）
+                self.set_language("zh" if self.lang == "en" else "en")
+                self.audio.play("ui")
+            elif sc in (SC_ENTER, SC_KP_ENTER, SC_SPACE):
                 self.start_act()
             return
         if st == "DEAD":
@@ -1488,13 +1525,15 @@ class Game:
             return
 
         # ---- 以下都是可动相位 ----
-        if sc == SC_U and self.has_sword and self.act >= 3 and st in PAINT_STATES:
+        # 2026-11-30：第二幕收尾捡到剑之后，**当场**就能挥（原来要等到第三幕，玩家摸了没反应）
+        if sc == SC_U and self.has_sword and (self.act >= 3 or st == "REWARD") \
+                and (st in PAINT_STATES or st == "REWARD"):
             self.swing_sword()
         elif sc == SC_I and self.act >= 2 and st in PAINT_STATES:
             self.try_cast_bridge()          # 界丝：按 I 朝前方搭跨缝通道
         elif sc in SC_SHIFT:
             self.cast_anomaly()
-        elif sc == SC_T and st == "FREE_ROAM":
+        elif sc == SC_T and st in ("FREE_ROAM", "TUTORIAL"):
             self.try_call()
         elif sc == SC_B and st == "REWARD":
             self.try_pick()
@@ -1506,8 +1545,6 @@ class Game:
             self.try_dash()                 # 道具：冲刺
         elif sc == SC_F and self.has_decoy and st in PAINT_STATES:
             self.try_decoy()                # 道具：诱饵（CD 技能）
-        elif sc == SC_G and self.scroll_count > 0 and st in PAINT_STATES:
-            self.try_scroll()               # 道具：修复卷轴
 
     # ---------- 语言与字体（2026-11-25） ----------
     def _make_fonts(self, path):
@@ -1540,17 +1577,29 @@ class Game:
         for name, font in self._font_sets[code].items():
             setattr(self, name, font)
 
-    def set_language(self, code):
+    def font_in(self, code):
+        """取某个语言的字体集（缺了才建，建好缓存；**不切换**当前语言）。
+
+        封面的语言按钮要用「它自己那套字体」渲染自己的名字 —— 英文那套（pygame 自带）
+        没有中文字形，直接拿 `f_main` 画「中文」会是两个方框。
+        """
+        if code not in self._font_sets:
+            self._font_sets[code] = self._make_fonts(None if code == "en" else lang.font_file())
+        return self._font_sets[code]["f_main"]
+
+    def set_language(self, code, remember=True):
         """切换语言：换字体 + 让当前字幕按新语言重排。**状态里的英文原文不动。**"""
         if code == self.lang:
             return
-        before = dialog_char_total(self) if self.dlg_lines else 0
+        before = dialog_char_total(self) if getattr(self, "dlg_lines", None) else 0
         lang.set_lang(code)
         self.lang = code
         self.apply_fonts(code)
-        after = dialog_char_total(self) if self.dlg_lines else 0
+        after = dialog_char_total(self) if getattr(self, "dlg_lines", None) else 0
         if before and after:
             self.dlg_t *= after / float(before)      # 打字进度按字符数缩放，半句不会突然跳完
+        if remember:
+            settings.save_lang(code)                 # 记住选择：下次开局直接从这套语言起
 
     # ---------- 暂停菜单（ESC） ----------
     def _pause_open(self):
@@ -1570,10 +1619,7 @@ class Game:
         """暂停菜单按回车：执行当前高亮项。"""
         if self.pause_sel == 0:                    # 继续游戏
             self._pause_resume()
-        elif self.pause_sel == 1:                  # 语言：切完仍停在菜单里
-            self.set_language("zh" if self.lang == "en" else "en")
-            self.audio.play("ui")
-        elif self.pause_sel == 2:                  # 重新开始本幕
+        elif self.pause_sel == 1:                  # 重新开始本幕
             self.pause_prev = ""
             if self.checkpoint is None:            # 还没到检查点（第一幕开场）→ 重开第一幕
                 self.start_act()
@@ -1587,6 +1633,11 @@ class Game:
 
     def on_click(self, x, y):
         if self.state == "TITLE":
+            for code, rect in title_lang_rects(self):     # 点语言按钮只切语言，不开始游戏
+                if rect.collidepoint(x, y):
+                    self.set_language(code)
+                    self.audio.play("ui")
+                    return
             self.start_act()
         elif self.state == "DEAD":
             self.restore_checkpoint()
@@ -1614,13 +1665,30 @@ class Game:
         if self.mono_hold:
             self.mono_elapsed += dt
             return
+        if self.map_card:
+            self.map_card = False                        # 地图卡片只陪开场那句心声，收起就撤
         self.anim_t += dt                            # 贴图动画的时基：所有相位都在走
         st = self.state
         if st in ("TITLE", "DEAD", "END", "EPILOGUE"):
             self.menu_t += dt
             return
 
+        # 挥剑的两个计时器：**所有活动相位**都要走。
+        # 2026-12-01 修：原来只在 `act >= 3` 的 BATTLE 里衰减 —— 第二幕收尾的试剑窗口里
+        # 挥一次就卡住：剑气不消失（swing_t 永远 > 0）、CD 永远不归零（只能挥一次）。
+        if self.swing_t > 0:
+            self.swing_t = max(0.0, self.swing_t - dt)
+        if self.sword_cd > 0:
+            self.sword_cd = max(0.0, self.sword_cd - dt)
+
         self.tick_timers(dt)
+
+        if st == "ALTAR2":
+            # 老者的码照不出来（cast_anomaly 拒绝），但地图上记着他的字：
+            # 数据区一直保持「灰亮」，玩家照着写就行（2026-12-01）。
+            for (r, c) in self.must:
+                if self.board.reveal[r][c] < MIRAGE_FADE:
+                    self.board.reveal[r][c] = MIRAGE_FADE
 
         if st == "INTRO":
             self.update_intro(dt)
@@ -1643,11 +1711,19 @@ class Game:
             if self.input.down(SC_J) and not self.shift_held():
                 self.hold_paint(dt)
             elif self.input.down(SC_K) and self.act < 6:
-                # 第二圣坛没有脏格，也不许擦掉预置的骨架（擦掉这张码就扫不出来了）
+                # 第二圣坛（act 6）仍然不许擦：它的格子要么是对的、要么是脏格，擦只会留下污渍。
+                # （2026-12-01 去掉预置骨架后仍然保留这条：那张码不该有污渍。）
                 self.fill_t = 0.0
                 self.fill_cell = None
-                if self.board.start_erase(*self.player.cell):
+                rc = self.player.cell
+                was_stain = self.board.state[rc[0]][rc[1]] == DIRTY
+                if self.board.start_erase(*rc):
                     self.audio.play("erase")            # 抹除：收回的一声上滑
+                    # 教程第五步：把第四步示范写出的那格脏格擦掉。
+                    # 示范犯的错不计进脏格额度（`tut_stains0` 是学会第一笔时的基线）。
+                    if was_stain and self.state == "TUTORIAL" and self.stain_demoed:
+                        self.stain_erased = True
+                        self.board.stains = self.tut_stains0
             else:
                 self.fill_t = 0.0
                 self.fill_cell = None
@@ -1676,16 +1752,25 @@ class Game:
         elif st == "ALTAR2_SCAN":
             self.update_altar2_scan(dt)
 
+        self.update_stuck_tip(dt)
+
         if st in PAINT_STATES:
             if st != "TUTORIAL":                 # 教程自己有一套提示顺序，别抢
                 self.update_look_prompt()
             self.update_write_prompt()
-        # 第一幕的完成判定要覆盖**所有能涂的相位**：第一块板子就在出生点脚下，
-        # 玩家完全可能还没去跟老者说话就把 34 格涂完了（2026-11-14 板块制改造）。
+        # 第一幕的完成判定要覆盖**所有能涂的相位**：第一块板子就在出生点脚下。
+        # 2026-11-28 起对话是教程第 1 步：**任何相位**没跟老者说过话都不放行
+        # （60 秒兜底逃到 `FREE_ROAM` 也一样），否则涂满 34 格又会把整段对话跳过去。
         # 第 2~5 幕仍然只在 BATTLE 里判（它们有自己的胜利条件，见 update_battle）。
         if self.act == 1 and st in PAINT_STATES and self.state != "CLEAR" \
                 and self.board.is_complete():
-            self.enter_clear()
+            if not self.talked:
+                # 石板满了却不放行：把原因说出来，别让玩家以为卡住了
+                if not self.talk_block_said:
+                    self.talk_block_said = True
+                    self.show_hint(story.TUT_TALK_FIRST, 4.0)
+            else:
+                self.enter_clear()
         # 第二圣坛：数据区写满 → 扫描（这一幕没有怪，不存在中途被打断）
         if self.act == 6 and st == "ALTAR2" and self.board.is_complete():
             self.enter_altar2_scan()
@@ -1701,6 +1786,10 @@ class Game:
             self.toasts = [t for t in self.toasts if t[1] < t[2]]
         if self.hint_t > 0:
             self.hint_t = max(0.0, self.hint_t - dt)
+        if self.obj_flash_t > 0:
+            self.obj_flash_t = max(0.0, self.obj_flash_t - dt)
+        if self.fade_tip_t > 0:
+            self.fade_tip_t = max(0.0, self.fade_tip_t - dt)
         if self.mono_t > 0:
             self.mono_t = max(0.0, self.mono_t - dt)
             if self.mono_t == 0.0 and not self.mono_hold:
@@ -1720,6 +1809,15 @@ class Game:
             self.decoy_cd = max(0.0, self.decoy_cd - dt)
         if self.awaken_t > 0:
             self.awaken_t = max(0.0, self.awaken_t - dt)
+            # 觉醒横幅播完，才轮到被它挡住的按键教学（2026-11-29：两个都是屏幕中央的浮层，
+            # 第四幕开局会同时触发，叠在一起谁也看不清）
+            if (self.awaken_t <= 0 and self.teach_pending
+                    and self.teach_t <= 0 and self.teach_gap_t <= 0):
+                self.teach_taught.add(self.teach_pending)
+                self.teach_kind = self.teach_pending
+                self.teach_pending = ""
+                self.teach_t = TEACH_TIME
+                self.teach_total = TEACH_TIME
         if self.teach_t > 0:
             self.teach_t = max(0.0, self.teach_t - dt)
             if self.teach_t <= 0:
@@ -1841,11 +1939,44 @@ class Game:
         self.board.reveal_around(*self.player.cell)
         self.move_time = 0.0
         self.last_cell = self.player.cell
+        self.tut_t = 0.0
+        self.tut_moved = False
+        self.stain_demoed = False
+        self.stain_erased = False
+        self.tut_stains0 = 0
 
     # ---------- 教程 ----------
+    def tutorial_done(self):
+        """五步都亲手做过：跟他说话、照、写、写错一次（脏格）、把它擦掉。"""
+        return (self.talked and self.looked and self.taught_write
+                and self.stain_demoed and self.stain_erased)
+
     def update_tutorial(self, dt):
-        # 走到老者跟前，就说明该往下走了 —— 教程只是提示，不许把人锁死
-        if self.oldman_dist() <= CALL_RANGE_PX:
+        """教程 = 五步门槛（2026-11-27 三步 + 2026-11-28 加脏格/加对话）：**说 → 照 → 写 → 写错 → 擦掉**。
+
+        2026-11-28 作者定：玩家刚出生就要被引导去跟老者说话 —— 之前对话排在教程之后，
+        玩家照目标条把石板涂满就直接进了下一幕，整段对话被跳过（`PRESS [T]` 在第一幕
+        也从来没画出来过）。现在「走过去跟他说句话」是教程第 1 步，也是这一整幕的前提：
+          · 说：`talked`（走近按 T，对话走完最后一句回车；Esc 暂停不算，可以再喊）
+          · 照：`looked`（真的照出灰域，空按不算）
+          · 写：`taught_write`（第一笔黑域落下去）
+          · 写错：`stain_demoed`（2026-11-28 作者要求：玩家不懂「为什么会有脏格」，让他亲手犯一次）
+          · 擦掉：`stain_erased`（用 K 把那一格抹掉；示范犯的错不计进脏格额度）
+        走路没有单独的门槛了：第 1 步本来就得走到他跟前，`tut_moved` 只用来决定先教 WASD。
+        开场「老者赶走两只红怪」的演出也在这一步之前播（`update_opening_scene`）。
+        兜底两条，绝不放人锁死：60 秒还没做完 → 直接放行；坛外连按 Shift 三次 → 同样放行
+        （后者在 `cast_anomaly` 里）。
+        """
+        # 开场演出：出生时先让玩家看到「他赶走了那两只」（他台词里会提到）
+        if not self.opening_done:
+            self.update_opening_scene(dt)
+            if not self.opening_done:
+                return
+        # 第 1 步说完，他就离场了；这一步离场和教程其余步骤并行
+        if self.oldman is not None and self.oldman.leaving:
+            self.update_oldman_leave(dt, then_gap=False)
+
+        if self.tutorial_done():
             self.enter_free_roam()
             return
         # 还没亲手照过：开场那一小片灰**先别褪**。
@@ -1853,12 +1984,32 @@ class Game:
         # 只续出生点那一片（不跟着人走）：跟着走的话玩家可以一路按住 J 不用学 Shift。
         if not self.reveal_used:
             self.board.reveal_around(*PLAYER_START_CELL)
-        # 提示：走满 5 秒，或者原地站够 6 秒都算 —— 站着不动的玩家不能永远收不到提示
         self.tut_t += dt
-        if (self.move_time >= TUTORIAL_MOVE_SECONDS or self.tut_t >= 6.0) \
-                and self.prompt_text != story.TUTORIAL_SHIFT:
-            self.prompt_text = story.TUTORIAL_SHIFT
-            self.show_teach_anim("shift")
+        if not self.tut_moved and (self.move_time >= TUTORIAL_MOVE_SECONDS or self.tut_t >= 6.0):
+            self.tut_moved = True
+        if self.tut_t >= TUTORIAL_MAX_SECONDS:
+            self.enter_free_roam()
+            return
+        # 提示随步骤走。第三步（写）交给 `update_write_prompt`：站上亮着的灰格才提示 J。
+        if not self.talked:
+            # 第 1 步：走近了就先给气泡（T），没走近再教 WASD / 显示「STEP 1 · 去找他」。
+            # ⚠️ 不能把气泡挂在 `tut_moved` 后面：走到他跟前时 move_time 常常还没满 5 秒。
+            # ⚠️ 站在亮着的灰格上时把提示让给 `update_write_prompt`（它只在 prompt 为空时出手）。
+            self.update_call_prompt()
+            if self.prompt_text != story.PROMPT_CALL:
+                if not self.tut_moved:
+                    self.prompt_text = story.TUTORIAL_MOVE
+                    self.show_teach_anim("move")
+                else:
+                    # 留空：站上灰格时由 `update_write_prompt` 接手说「按 J」，
+                    # 否则顶部条显示「STEP 1 · 去找他」
+                    self.prompt_text = ""
+        elif not self.looked:
+            if self.prompt_text != story.TUTORIAL_SHIFT:
+                self.prompt_text = story.TUTORIAL_SHIFT
+                self.show_teach_anim("shift")
+        else:
+            self.prompt_text = ""
 
     def mirage_radius(self):
         """这一幕的异象半径：第四幕给 7×7（扫街要覆盖），前三幕还是 5×5。"""
@@ -1869,8 +2020,12 @@ class Game:
 
         2026-11-14 作者要求：这条提示不该挂在老者身上（之前只在呼喊范围内给，是错的）——
         玩家可以站在任意位置收到它，因为「照地面」这件事和老者没关系。
-        TUTORIAL 里不接管：那一阶段有自己的顺序（先教走路，再教 Shift）。
+        TUTORIAL 里不接管：那一阶段有自己的顺序（先教走路、去找老者说话，再教 Shift）。
+        第一幕还没跟老者说过话时也不接管：那时候第 1 步是「走过去找他」，
+        在他旁边该显示的是气泡 `PRESS [T] TO TALK`，不能被这句盖掉（2026-11-28）。
         """
+        if self.act == 1 and not self.talked:
+            return
         if self.looked:
             if self.prompt_text == story.TUTORIAL_SHIFT:
                 self.prompt_text = ""           # 照到了：这句立刻退场
@@ -1896,8 +2051,36 @@ class Game:
         elif not lit and self.prompt_text == story.PROMPT_WRITE:
             self.prompt_text = ""
 
+    def update_stuck_tip(self, dt):
+        """第一幕「卡住」兜底：20 秒没新增黑域、屏上也没有任何话 → 教一次「照 → 站 → J」。
+
+        2026-11-27 真人试玩反馈「不知道怎么玩」：照出灰域之后，玩家不知道要**走到灰格上**
+        再按 J（站在白格上按 J 只会得到脏格），也不知道灰早就褪了。没有兜底的话他就一直站着，
+        右侧面板的「0 / 34」也不会解释。只说一次；别的提示正在显示时不计时（那不算卡住）。
+        """
+        if self.act != 1 or self.stuck_said:
+            return
+        if self.state not in ("FREE_ROAM", "BATTLE"):
+            return
+        if len(self.must) - self.board.progress() <= 0:
+            return
+        if self.hint_t > 0 or self.prompt_text or self.mono_hold or self.teach_t > 0:
+            self.stuck_t = 0.0
+            return
+        self.stuck_t += dt
+        if self.stuck_t >= STUCK_TIP_SECONDS:
+            self.stuck_said = True
+            self.stuck_t = 0.0
+            self.show_hint(story.STUCK_TIP, 5.0)
+
     def cast_anomaly(self):
         if self.state not in PAINT_STATES:
+            return
+        if self.state == "ALTAR2":
+            # 2026-12-01 作者定：异象只能照**自己的**码。第二圣坛是老者的码，
+            # 照不出来 —— 他的字记在地图上，照着地图写（数据区由地图一直亮着，见 update()）。
+            # 用底部提示条而不是飘字：飘字压在格子上看不清。
+            self.show_hint(story.ACT6_SHIFT_REFUSE, 3.0)
             return
         if self.input.down(SC_J):
             return                                      # 正在涂：按不动异象
@@ -1907,9 +2090,12 @@ class Game:
             self.audio.play("anomaly")
             if not self.reveal_used:
                 self.reveal_used = True
+                # 灰域 5 秒就褪，可全游戏没有一句字说过（2026-11-27 真人试玩反馈）。
+                # 第一次照出来就说。放在顶部目标条上（不是头顶飘字）—— 飘字太小，玩家会漏。
+                self.fade_tip_t = 3.0
                 self.say(story.M2)                      # 第一次真的照出灰域 → M2
-                if self.state == "TUTORIAL":
-                    self.enter_free_roam()
+                # 不再在这里 `enter_free_roam()`：2026-11-27 起要三步走 → 照 → 写。
+                # 放行统一交给 `update_tutorial()`（三步齐 / 60 秒兜底）。
             return
         # 按了却什么都没照出来：坛外是平地（不给提示），坛内是「这一层还轮不到你写」。
         # 2026-11-14 起灰域只说真话，坛内也会有照不出东西的位置 —— 那就得给一句，
@@ -1930,19 +2116,28 @@ class Game:
     # ---------- 自由探索 + 开场演出 ----------
     def update_roam(self, dt):
         # 1) 老者离开中：走到世界外就进空档
-        if self.oldman.leaving:
-            # 往**远离圣坛**的方向走出画面：他站坛上方就往上走，站坛下方就往下走。
-            # （第一幕他站在玩家板块下方，往上走会从整张码上穿过去 —— 2026-11-14）
-            up = self.oldman.pos.y < altar_center()[1]
-            out_y = -80 if up else WINDOW_H + 80
-            self.oldman.move_toward((self.oldman.pos.x, out_y), OLDMAN_LEAVE_SPEED, dt)
-            if (up and self.oldman.pos.y <= -60) or (not up and self.oldman.pos.y >= WINDOW_H + 60):
-                self.oldman.gone = True
-                self.oldman.leaving = False
-                self.start_gap()
+        if self.oldman is not None and self.oldman.leaving:
+            self.update_oldman_leave(dt, then_gap=True)
             return
 
-        # 2) 驱赶那两只红怪
+        # 2) 开场演出（2026-11-28 起在出生时就播；这里兜底「跳过教程」的路径）
+        if not self.opening_done:
+            self.update_opening_scene(dt)
+        elif self.oldman is not None and self.oldman.gone:
+            # 教程里已经把话说完了（他也走了）→ 直接进 10 秒空档
+            self.start_gap()
+            return
+
+        # 3) 呼喊提示
+        self.update_call_prompt()
+
+    def update_opening_scene(self, dt):
+        """出生时的开场：老者驱赶那两只红怪（0.4s 进场 → 1.6s 挥杖 → 3.4s 放狠话）。
+
+        2026-11-28 作者定：这场戏从「教程结束进自由探索」**提前到出生**。
+        教程第 1 步就是去跟他说话，而他台词里有一句 `You saw me drive off those two
+        red ones.` —— 玩家必须真的先看到这件事，那句话才成立。
+        """
         self.cs_t += dt
         t = self.cs_t
         ox, oy = self.oldman.pos.x, self.oldman.pos.y
@@ -1974,9 +2169,25 @@ class Game:
         if not self.cs_m3 and t >= 3.4:
             self.cs_m3 = True
             self.say(story.M3)
+        if self.cs_m3 and not self.scene_reds:
+            self.opening_done = True                     # 演出播完（M3 也关掉了才算，见调用方）
 
-        # 4) 呼喊提示
-        self.update_call_prompt()
+    def update_oldman_leave(self, dt, then_gap=True):
+        """老者离场：往**远离圣坛**的方向走出画面。
+
+        用不上 `altar_center` 判断上下：第一幕他站在板块下方，就往下走
+        （往上走会从整张码上穿过去 —— 2026-11-14）。
+        `then_gap=True` → 走出画面后进 10 秒空档（自由探索里说完话的路径）；
+        教程里他先走、玩家还要继续学 → `then_gap=False`，等教程结束再进空档。
+        """
+        up = self.oldman.pos.y < altar_center()[1]
+        out_y = -80 if up else WINDOW_H + 80
+        self.oldman.move_toward((self.oldman.pos.x, out_y), OLDMAN_LEAVE_SPEED, dt)
+        if (up and self.oldman.pos.y <= -60) or (not up and self.oldman.pos.y >= WINDOW_H + 60):
+            self.oldman.gone = True
+            self.oldman.leaving = False
+            if then_gap:
+                self.start_gap()
 
     def dist(self, a, b):
         return math.hypot(a.x - b.x, a.y - b.y)
@@ -1985,9 +2196,15 @@ class Game:
         return self.dist(self.player.pos, self.oldman.pos)
 
     def update_call_prompt(self):
-        if not self.looked:
+        """第一幕：他还在场、还没跟他说过话 → 靠近给 `PRESS [T] TO TALK`。
+
+        2026-11-28 设计变更：不再要求「先照过一次灰域」。对话现在是教程第 1 步，
+        先照再谈的顺序会让玩家绕开他（旧版实测就是这么被跳过的）。
+        """
+        if (self.oldman is None or self.oldman.gone or self.oldman.leaving or self.talked):
             self.call_armed = False
-            self.prompt_text = ""
+            if self.prompt_text == story.PROMPT_CALL:
+                self.prompt_text = ""
             return
         if self.call_armed:
             self.prompt_text = story.PROMPT_CALL        # 已激活：持续显示到对话开始
@@ -1999,12 +2216,14 @@ class Game:
             self.prompt_text = ""
 
     def try_call(self):
+        if self.oldman is None or self.oldman.gone or self.oldman.leaving:
+            return
+        if not self.opening_done:
+            return                                      # 开场演出还没播完：先看完他赶走那两只
+        if self.talked:
+            return                                      # 说过了：他正在离场，再按没意义
         d = self.oldman_dist()
         if d > CALL_RANGE_PX:
-            return
-        if not self.looked:
-            # 提示都没给，就不该能跳过那一步：按了只回一句「TRY [SHIFT]」
-            self.show_hint(story.TUTORIAL_SHIFT, 2.0)
             return
         if self.board.in_altar(*self.player.cell):
             # 坛内呼喊：他看到脚下的异象，兴奋地跑过来
@@ -2013,7 +2232,11 @@ class Game:
             # 跑上来等于站到码上（作者 2026-11-14：老者不在码序者的板块上）。
             # 而且他离板子边缘只有 2 格，本来就在跟前，跑这一步没有意义。
             run = not self.board.fractured()
-            self.start_dialog(story.branch(True), run_over=run)
+            # 2026-11-29 作者定：对话要面对面。玩家无论站哪儿按 T，都先走到他面前（他右边一格）
+            # 再开口；走过去这段用 `dlg_phase="approach"`，此时不收输入。
+            target = (self.oldman.cell[0], self.oldman.cell[1] + 1)
+            self.start_dialog(story.branch(True), run_over=run, back=self.state,
+                              player_to=target)
         else:
             # 坛外喊：隔着距离喊，他只会转身（带着疑惑），得走近再喊一次；
             # 但已经贴到跟前了，就没必要让他先转个身——直接开口。
@@ -2022,23 +2245,34 @@ class Game:
                     self.oldman_turned = True
                     self.oldman.face_to(self.player.pos)
                 return
-            self.start_dialog(story.branch(False))
+            self.start_dialog(story.branch(False), back=self.state)
 
     # ---------- 对话 ----------
-    def start_dialog(self, lines, run_over=False, tail=True, after=None):
+    def start_dialog(self, lines, run_over=False, tail=True, after=None, back=None, player_to=None):
         """开一段对话。
 
         `tail=True`  → 末尾自动接第一幕那句 `LEAVE_LINE`（他说完就走）
         `tail=False` → 不接（第三幕他不走）
-        `after`      → 说完去哪：None = 第一幕那套（老者离开 + 自由探索）；"BATTLE" = 直接开打
+        `after`      → 说完去哪：None = 第一幕那套（老者离开 + 回到 `back`）；"BATTLE" = 直接开打
+        `back`       → 说完回到哪个相位（第一幕教程里的对话是 "TUTORIAL"，其余默认 "FREE_ROAM"）
         """
         self.state = "DIALOG"
+        self.dlg_back = back or "FREE_ROAM"
         self.call_armed = False                         # 对话开始：T 提示退场
         self.prompt_text = ""
         self.dlg_lines = list(lines) + ([story.LEAVE_LINE] if tail else [])
         self.dlg_after = after
         self.dlg_i = 0
         self.dlg_phase = "run" if run_over else "talk"
+        # 2026-11-29：对话要面对面 —— 玩家不站在他面前时，先走过去再开口（`approach` 相位）
+        self.dlg_walk_to = None
+        if player_to is not None and not run_over:
+            if tuple(self.player.cell) != tuple(player_to):
+                self.dlg_walk_to = tuple(player_to)
+                self.dlg_phase = "approach"
+                self.dlg_step_t = 0.0            # 第一帧就迈第一步"
+            else:
+                self.face_each_other()
         self.dlg_run_t = 0.0
         self.dlg_hold = 0.0
         self.dlg_t = 0.0
@@ -2046,7 +2280,51 @@ class Game:
         self.prompt_text = ""
         self.reset_mono()                          # 开口说话时，心里那句立刻收掉（连暂停一起解）
 
+    def face_each_other(self):
+        """两人对着站：玩家朝老者，老者朝玩家（对话开始/走到的最后一帧都调一次）。"""
+        if self.oldman is None:
+            return
+        dx = self.oldman.pos.x - self.player.pos.x
+        dy = self.oldman.pos.y - self.player.pos.y
+        self.player.facing = (1 if dy > 0 else 0) if abs(dy) > abs(dx) else (3 if dx > 0 else 2)
+        self.oldman.face_to(self.player.pos)
+
+    def update_dialog_approach(self, dt):
+        """按 T 之后**一格一格**走到老者面前（和玩家自己走一样的节奏，带迈步动画）。
+
+        ⚠️ 玩家是画在 `cell` 的中心（`ui.draw_player` 用 `p.cell`，不用 `p.pos`）——
+        直接推 `pos` 是看不见的，只会在终点「闪」出来（2026-11-29 作者反馈「别闪过去」）。
+        所以这里走格子：一步一格、间隔 `DIALOG_STEP_TIME`，`ui` 那边在 approach 相位传 moving。
+        """
+        if (self.player.cell[0], self.player.cell[1]) == tuple(self.dlg_walk_to):
+            self.face_each_other()
+            self.dlg_phase = "talk"
+            return
+        self.dlg_step_t -= dt
+        if self.dlg_step_t > 0:
+            return
+        r, c = self.player.cell
+        tr, tc = self.dlg_walk_to
+        if c != tc:                                  # 先横（他站在同一行，实际只会走横）
+            step = 1 if tc > c else -1
+            self.player.facing = 3 if step > 0 else 2
+            c += step
+        else:
+            step = 1 if tr > r else -1
+            self.player.facing = 1 if step > 0 else 0
+            r += step
+        self.player.cell = (r, c)
+        self.player.pos.update(cell_center(r, c))
+        self.player.repeat = 0.0
+        self.dlg_step_t = DIALOG_STEP_TIME
+        if (r, c) == tuple(self.dlg_walk_to):
+            self.face_each_other()
+            self.dlg_phase = "talk"
+
     def update_dialog(self, dt):
+        if self.dlg_phase == "approach":
+            self.update_dialog_approach(dt)
+            return
         if self.dlg_phase == "run":
             self.dlg_run_t += dt
             target = (self.player.pos.x - 34, self.player.pos.y)
@@ -2093,18 +2371,25 @@ class Game:
         self.dlg_lines = None
         self.prompt_text = ""
         after, self.dlg_after = self.dlg_after, None
+        back, self.dlg_back = self.dlg_back or "FREE_ROAM", None
         if after == "BATTLE":                        # 第三幕：话说完了，它们也到了
             self.start_battle()
             if self.act == 3 and self.has_dash:
                 self.show_awaken("dash")             # 冲刺觉醒横幅：进战斗才弹，别挡对话
             return
-        self.state = "FREE_ROAM"
-        self.oldman.leaving = True
+        # 第一幕：这段话就是教程第 1 步。说完他立刻离场（作者 2026-11-28 定）；
+        # 教程剩下的 照/写/写错/擦 不需要他在场，所以回到进对话前的相位继续。
+        if self.act == 1 and self.oldman is not None:
+            self.talked = True
+            self.oldman.leaving = True
+        self.state = back
 
     def close_dialog(self):
-        """Esc：收起对话框，回到自由探索（老者还在原地，可以再喊）。"""
+        """Esc：收起对话框，回到说话前的相位（老者还在原地，可以再喊）。"""
         self.dlg_lines = None
-        self.state = "FREE_ROAM"
+        self.state = self.dlg_back or "FREE_ROAM"
+        self.dlg_back = "FREE_ROAM"
+        self.dlg_after = None
         self.dlg_hold = 0.0
         self.prompt_text = ""
 
@@ -2214,8 +2499,6 @@ class Game:
 
         # ---- 第三幕：黄怪（它们冲着老者来）+ 救他 ----
         if self.act >= 3:
-            self.sword_cd = max(0.0, self.sword_cd - dt)
-            self.swing_t = max(0.0, self.swing_t - dt)
             self.update_yellows(dt)
             self.update_revive(dt)
 
@@ -2312,18 +2595,28 @@ class Game:
         res = self.board.paint(r, c)
         if res == "valid":
             self.audio.play("paint")                    # 落子：写对了
+            self.stuck_t = 0.0                          # 有进展 → 「卡住」计时归零
+            self.obj_flash_t = 0.7                      # 目标条闪一下强调色，让「还差几格」被看见
             if not self.taught_write:                   # 第一笔：给一句确认，然后不再教了
                 self.taught_write = True
+                self.tut_stains0 = self.board.stains    # 第四步「示范错误」的基线：它不从额度里扣
                 self.prompt_text = ""
                 self.mumble(story.MONO_FIRST)
             return
         if res == "dirty":
             self.audio.play("stain")                    # 落错：失谐的一声
+            # 第四步（2026-11-28）：第一笔学会之后故意犯的这一次错，就是「脏格」这一课的示范。
+            if self.state == "TUTORIAL" and self.taught_write and not self.stain_demoed:
+                self.stain_demoed = True
             # 两种脏格，提示要分开：「看都没看清」和「涂错地方」不是一回事
             blind = (r, c) in self.board.must and self.board.reveal[r][c] <= 0
             if not self.stain_warned:                  # 第一次：教一下 K（按键教学，保留系统提示）
                 self.stain_warned = True
-                self.show_hint(story.HINT_CLEAR, 3.0)
+                if self.state == "TUTORIAL" and self.taught_write:
+                    # 教程第四步的「示范错误」：顺便把**为什么**说清楚（没灰就写 = 脏格）
+                    self.show_hint(story.TUT_STAIN_TIP, 5.0)
+                else:
+                    self.show_hint(story.HINT_CLEAR, 3.0)
                 self.show_teach_anim("erase")
             if blind:
                 self.mumble(story.MONO_BLIND)          # 「还没看」→ 嘀咕（不冻世界）
@@ -2431,6 +2724,9 @@ class Game:
         """
         if self.sword_cd > 0:
             return
+        if not self.sword_tried and self.sword_practice:
+            self.sword_tried = True
+            self.sword_try_t = self.reward_t
         self.sword_cd = SWORD_CD
         self.swing_t = SWORD_SWING_TIME
         self.audio.play("sword")
@@ -2571,16 +2867,6 @@ class Game:
         self.decoys.append(Decoy((r, c)))
         self.decoy_cd = DECOY_CD
         self.audio.play("ui")
-
-    def try_scroll(self):
-        """修复卷轴(G)：立即拉回一块分离中的板块（免补核心）。"""
-        if not self.board.detached:
-            return
-        name = next(iter(self.board.detached))        # 拉回最早分离的那块（集合序，够了）
-        self.board.reattach_board(name)
-        self.scroll_count -= 1
-        self.audio.play("ui")
-        self.mumble(story.CORE_FIXED)
 
     def update_decoys(self, dt):
         """诱饵计时：到期、或血量耗尽 → 把格子清回白、摘掉实体。"""
@@ -2756,9 +3042,9 @@ class Game:
             m.claim(self.claims)
             m.mode = "hunt"
             m.target = None
-        self.purples.clear()                        # 仪式的光把它们一起收掉
-        self.greens.clear()
-        self.yellows.clear()
+        # 2026-11-29 作者定：紫怪 / 绿怪 / 黄怪**不再当场凭空消失**，和红怪一样留在场上定住，
+        # 等冲击波扫到再收（`clear_monsters_in_wave`）。之前这里直接 `.clear()`，
+        # 第三幕结束时黄怪会「啪」地不见，而不是被圣坛的波清掉。
         self.claims.clear()
 
     def update_clear(self, dt):
@@ -2767,10 +3053,10 @@ class Game:
         if self.hint_text == story.STEP_INTO_ALTAR and self.board.in_altar(*self.player.cell):
             self.hint_text, self.hint_t = "", 0.0
         cx, cy = altar_center()
-        for m in self.monsters:                          # 被光牵着往中心漂，不再伤人
-            d = pygame.Vector2(cx - m.pos.x, cy - m.pos.y)
-            if d.length_squared() > 1.0:
-                m.pos += d.normalize() * m.speed * 0.5 * dt
+        # ⚠️ 2026-11-29 作者定：本幕任务完成的那一刻起，怪物**原地定住**，一格都不许再动。
+        # 以前这里有一句「被光牵着往坛心漂」（`pos += 朝中心的速度*0.5*dt`），于是画面变成
+        # 「码都写完了，它们还在从黑域上滑过去」—— 很反常。现在先冻结，再让清屏波按半径收走
+        # （`clear_monsters_in_wave`）。
 
         if self.clear_phase == "glow":
             self.clear_t += dt
@@ -2801,7 +3087,18 @@ class Game:
                     self.enter_reward()
 
     def clear_monsters_in_wave(self):
+        """冲击波按半径收怪：红怪 / 紫怪 / 绿怪 / 黄怪都算。
+
+        2026-11-29 作者反馈：「完成第三幕之后场上的黄怪直接消失了，而不是被圣坛的冲击波清除的。」
+        原因是 `enter_clear()` 里把紫/绿/黄三队直接 `.clear()` 了。现在四队都留在场上（已定住），
+        波扫到谁才删谁 —— 黄怪被波收掉的那一刻玩家看得见。
+        """
         cx, cy = altar_center()
+
+        def outside(lst):
+            return [m for m in lst
+                    if math.hypot(m.pos.x - cx, m.pos.y - cy) > self.wave_r]
+
         keep = []
         for m in self.monsters:
             if math.hypot(m.pos.x - cx, m.pos.y - cy) <= self.wave_r:
@@ -2809,6 +3106,9 @@ class Game:
             else:
                 keep.append(m)
         self.monsters = keep
+        self.purples = outside(self.purples)
+        self.greens = outside(self.greens)
+        self.yellows = outside(self.yellows)
 
     # ---------- 奖励 ----------
     def enter_reward(self):
@@ -2819,6 +3119,9 @@ class Game:
         self.hint_t = 0.0
         self.items = []
         self.prompt_text = ""
+        self.sword_practice = False          # 每次奖励独立：只有真的捡到剑的那一次才多留时间
+        self.sword_tried = False
+        self.sword_try_t = None
 
     def spawn_items(self):
         """道具浮出来：第一幕 BAG + MAP，第二幕 SWORD（第三幕之后还没定）。"""
@@ -2854,7 +3157,19 @@ class Game:
                 self.prompt_text = ""
         elif self.reward_phase == "wait2":
             self.reward_t += dt
-            if self.reward_t >= REWARD_WAIT:
+            # 2026-11-30：捡到剑的那一次，多留一段「试剑」时间（最多 SWORD_TRY_SECONDS 秒）；
+            # 挥过一次就提前回到正常节奏（但至少让他看完那一道弧：+SWORD_AFTER_TRY）。
+            if self.sword_tried and self.sword_try_t is not None:
+                need = max(REWARD_WAIT, self.sword_try_t + SWORD_AFTER_TRY)
+            elif self.sword_practice:
+                need = REWARD_WAIT + SWORD_TRY_SECONDS
+                # 提示和 ITEM_SWORD 那句**同时出现**（一个在棋盘下方、一个在最底部，不打架）：
+                # 让玩家一捡到就能试，而不是等 5 秒那句话读完才告诉他按哪个键。
+                self.prompt_text = story.TRY_SWORD
+            else:
+                need = REWARD_WAIT
+            if self.reward_t >= need:
+                self.prompt_text = ""
                 self.reward_phase = "spread"
                 self.reward_t = 0.0
                 self.spread_r = 0.0
@@ -2888,6 +3203,9 @@ class Game:
             self.show_hint(story.ITEM_MAP, 5.0)
         elif it.kind == "sword":
             self.has_sword = True
+            self.sword_practice = True            # 接下来这段 wait2 多留几秒给他试剑
+            self.sword_tried = False
+            self.sword_try_t = None
             self.show_teach_anim("sword")
             self.show_hint(story.ITEM_SWORD, 5.0)
 
@@ -2905,8 +3223,11 @@ class Game:
             return
 
         draw_world(self)
+        if self.map_card:
+            draw_map_card(self)                          # 第二圣坛开场：地图卡片压在世界上、HUD 之下
         draw_hud(self)
-        if self.state == "DIALOG":
+        if self.state == "DIALOG" and self.dlg_phase != "approach":
+            # 走过去那半秒先不开框：否则会先看到一个空框，人才慢慢挪进来（2026-11-29）
             draw_dialog(self)
         if self.state == "DEAD":
             draw_dead(self)

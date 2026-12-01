@@ -12,10 +12,12 @@ import os
 import re
 import sys
 
+import pygame  # noqa: E402
+
 from _act1_common import check, finish, new_game
 from src import lang, story, story_zh, ui  # noqa: E402
 from src.config import (  # noqa: E402
-    DLG_BOX, DLG_PAD, MONO_MAX_ROWS
+    DLG_BOX, DLG_PAD, MONO_LINE_H, MONO_MAX_ROWS, SC_ENTER, SC_LEFT, SC_RIGHT
 )
 from src.lang import T  # noqa: E402
 
@@ -30,6 +32,9 @@ check("英文时 T() 原样返回", T("HEALTH") == "HEALTH" and T("PRESS ENTER")
 lang.set_lang("zh")
 check("中文：整句命中", T("HEALTH") == "生命" and T("PRESS ENTER") == "按回车",
       "%s / %s" % (T("HEALTH"), T("PRESS ENTER")))
+# 2026-11-30 作者：标题页那颗按钮要说清「按回车**开始**」——英文 PRESS ENTER TO START
+check("中文：标题页按钮", T("PRESS ENTER TO START") == "按回车开始",
+      T("PRESS ENTER TO START"))
 check("中文：格式化模板（TIME / ACT / 错误数）",
       T("TIME 01:23") == "时间 01:23"
       and T("ACT 3") == "第 3 幕"
@@ -60,6 +65,19 @@ img = g.f_dlg.render("码序使圣坛黑域", True, (255, 255, 255))
 check("中文渲染有宽度", img.get_width() > 0, "%dpx" % img.get_width())
 check("中文渲染不是空白/方块", _nonblank(img) > 3, "%d colors" % _nonblank(img))
 check("切中文后字体对象确实换了", g.f_dlg is not g._font_sets["en"]["f_dlg"])
+
+# 2026-11-30 作者截图：中文 2 行心声的末行和左下「回车」叠在一起（英文行高 27、中文 48）。
+# 框不增高，只把正文整段上移刚好够的那一点（和 `draw_dialog` 同一套做法）。
+g.mono_text = story.M1
+_rows = len(ui.mono_lines(g))
+_box = ui.mono_box(g)
+_top = ui.mono_text_top(g, _box)
+_last_bottom = _top + (_rows - 1) * MONO_LINE_H + g.f_mono.get_height()
+_hint_top = _box.bottom - 18 - g.f_small.get_height()
+check("中文心声 %d 行：末行不压左下「回车」" % _rows,
+      _rows == 2 and _last_bottom <= _hint_top - 4,
+      "last_bottom=%d hint_top=%d box=%r" % (_last_bottom, _hint_top, tuple(_box)))
+g.mono_text = ""
 
 # ==================== 3. 译文覆盖：T() 字面量（AST） ====================
 def t_literals(path):
@@ -147,27 +165,48 @@ check("状态里仍是英文（对话原文未被改写）",
 
 g.prompt_text = story.PROMPT_CALL
 check("中文下 prompt 的逻辑比较仍然成立",
-      g.prompt_text == story.PROMPT_CALL and T(g.prompt_text) == "按 [T] 呼喊",
+      g.prompt_text == story.PROMPT_CALL and T(g.prompt_text) == "按 [T] 交流",
       T(g.prompt_text))
 
 g.set_language("en")
 check("切回英文：折行与最初一致", ui.dialog_lines(g)[0] == ui._wrap_paragraphs(g.f_dlg, story.LEAVE_LINE[1], max_w))
 
-# ==================== 7. 暂停菜单切换 ====================
+# ==================== 7. 暂停菜单（语言已移到封面，2026-11-30） ====================
 g.state = "FREE_ROAM"
 g.pause_prev = ""
 g._pause_open()
 check("ESC 进暂停菜单", g.state == "PAUSE")
-check("暂停菜单 4 项（多了 LANGUAGE）", len(ui.PAUSE_OPTIONS) == 4 and ui.PAUSE_OPTIONS[1] == "LANGUAGE")
-check("语言项显示当前语言", "ENGLISH" in ui._pause_label(g, 1), ui._pause_label(g, 1))
-g.pause_sel = 1
+check("暂停菜单 3 项（语言不在菜单里）",
+      len(ui.PAUSE_OPTIONS) == 3 and "LANGUAGE" not in ui.PAUSE_OPTIONS,
+      str(ui.PAUSE_OPTIONS))
 g._pause_confirm()
-check("回车切到中文", lang.LANG == "zh" and g.lang == "zh")
-check("切完仍停在暂停菜单", g.state == "PAUSE")
-check("语言项显示中文", "语言：中文" in ui._pause_label(g, 1), ui._pause_label(g, 1))
-g._pause_confirm()
-check("再按回车切回英文", lang.LANG == "en" and g.lang == "en")
-check("切语言不关闭菜单、不丢 pause_prev", g.state == "PAUSE" and g.pause_sel == 1)
+check("回车继续游戏", g.state == "FREE_ROAM" and g.pause_prev == "", g.state)
+
+# ==================== 7.5 封面选语言 ====================
+g.set_language("en")
+g.state = "TITLE"
+rects = dict(ui.title_lang_rects(g))
+check("封面两个语言按钮不重叠", not rects["en"].colliderect(rects["zh"]))
+g.on_click(*rects["zh"].center)
+check("点「中文」→ 切到中文，且不开始游戏", g.lang == "zh" and g.state == "TITLE",
+      "%s / %s" % (g.lang, g.state))
+g.handle_event(pygame.event.Event(pygame.KEYDOWN, key=0, scancode=SC_RIGHT))
+check("右方向键切回英文", g.lang == "en", g.lang)
+g.handle_event(pygame.event.Event(pygame.KEYDOWN, key=0, scancode=SC_LEFT))
+check("左方向键切到中文", g.lang == "zh", g.lang)
+g.handle_event(pygame.event.Event(pygame.KEYDOWN, key=0, scancode=SC_ENTER))
+check("回车才开始游戏", g.state != "TITLE", g.state)
+
+# ==================== 7.6 记住上次的语言（2026-11-30） ====================
+# 桌面写 ~/.data_shift.json；测试用 DATA_SHIFT_SETTINGS 指到 tests/_tmp_settings.json。
+from src import settings  # noqa: E402
+
+settings.save_lang("zh")
+g10 = new_game(load_settings=True)
+check("新一局读回上次选的「中文」", g10.lang == "zh", g10.lang)
+settings.save_lang("en")
+g11 = new_game(load_settings=True)
+check("改回英文也能读回", g11.lang == "en", g11.lang)
 
 # ==================== 8. 实际绘制一遍：没有漏译 ====================
 lang.MISSES.clear()

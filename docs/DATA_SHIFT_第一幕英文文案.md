@@ -45,7 +45,7 @@
 | # | 时机 | 英文 | 中文原文 |
 | --- | --- | --- | --- |
 | M1 | 醒来后 1 秒 | `Who am I?`<br>`Where is this?` | 我是谁？我在哪？ |
-| M2 | 第一次照出异象后 | `Why do I feel the pattern under the floor... moving?` | 为什么我有时候能够感受到地上的图案在变化？ |
+| M2 | 第一次照出异象后 | `What is this thing under my feet?` | 我脚下的是什么东西？ |
 | M3 | 看见红怪逃走之后 | `Why you two?` | 为什么是你们？ |
 | M4 | 靠近死亡的红怪（可选） | `What is this? It looks like the things the old man drove off. It's not moving.` | 这里是什么？好像刚刚老者驱赶的生物，不过它们好像已经死了。 |
 | M5 | 靠近用过的道具（可选） | `These tools are dead. What were they for?` | 这些工具好像已经不能用了，它们是用来做什么的呢？ |
@@ -61,7 +61,7 @@
 | `MONO_INCOMING` | 红怪来袭（开战） | `They're coming back.` | 它们回来了 |
 | `MONO_HIT` | 被红怪咬 | `Agh! It bit me.` | 啊！它咬到我了 |
 | `MONO_STAIN_HURT` | 脏格超标开始扣血 | `Too many stains... it's taking a toll.` | 污渍太多了……在侵蚀我 |
-| `A1_GUIDE` | 第一幕老者走后（开战前） | `The Anomaly shows three finder squares and one fixed dark dot. Restore them all.`<br>`Restore a slab, and it joins to the next — only a whole slab opens the way.` | 用异象照出三个定位图案和一个固定黑点完成复原；每复原一块板块就与下一块合并，复原完整才能继续探索 |
+| `A1_GUIDE` | 第一幕老者走后（开战前） | `The Anomaly shows three finder squares and one fixed dark dot. Restore them all.`<br>`Restore a slab, and it joins to the next — only a whole slab opens the way.` | 用异象照出定位图案完成复原；复原一组图案后对应的圣坛板块会合并，目标是把四块合成一块 |
 
 ---
 
@@ -71,9 +71,15 @@
 | --- | --- | --- |
 | 学会走路 | `[W] UP    [S] DOWN    [A] LEFT    [D] RIGHT` | W向上走，S向后走，A向左走，D向右走 |
 | 学会异象 | `TRY [SHIFT]` | 尝试按一下shift，会触发异象 |
-| 进入老者范围 | `PRESS [T] TO CALL OUT` | 按T呼喊老者 |
+| 进入老者范围 | `PRESS [T] TO TALK` | 按T与老者交流 |
 | 第一次涂出脏格（只教按键） | `[K] TO CLEAR IT.` | 按K清除（叙事部分已改成心声 `MONO_STAIN`） |
 | 拾取道具 | `PRESS [B] TO PICK UP` | 按b拾取 |
+| 第一幕常驻目标（2026-11-27 新增） | `FILL THIS SLAB  34 LEFT` | 补完这块石板，还差 34 格（顶部中间，随进度变） |
+| 第一次照出灰域（顶部条 3 秒，2026-11-27 新增） | `It fades. Write while it's lit.` | 灰会褪，趁亮着写 |
+| 第一幕卡住 20 秒（只说一次，2026-11-27 新增） | `[SHIFT] TO LOOK.  STAND ON THE GREY, THEN [J].` | 照一下脚下，站到灰格上再按 J |
+| 教程第 1~5 步（2026-11-28 定稿，顶部目标条） | `STEP 1 · GO TO THE OLD MAN  [T]`<br>`STEP 2 · LIGHT THE GROUND  [SHIFT]`<br>`STEP 3 · [SHIFT] TO LIGHT THE GREY, THEN [J]`<br>`STEP 4 · [J] ON A WHITE CELL IN THE ALTAR`<br>`STEP 5 · A STAIN.  [K] TO CLEAR IT` | 第一步·走过去找老者 按 [T] 说话 / 第二步·照出灰域 按 [SHIFT] / 第三步·按 [SHIFT] 照出灰格，站上去按 [J] / 第四步·在圣坛里找一格白格按 [J] / 第五步·这就是脏格 按 [K] 抹掉 |
+| 第四步犯错那一刻（替换 `[K] TO CLEAR IT.`） | `NO GREY = A STAIN.  [K] TO CLEAR IT` | 没有灰 = 脏格。按 [K] 抹掉 |
+| 涂满了但还没跟老者说话（顶部一次，2026-11-28） | `GO TALK TO HIM  [T]` | 去跟他说句话 按 [T] |
 
 > `THEY ARE COMING.`（红怪来袭）原来也在这张表里，2026-11-12 改成了心声 `MONO_INCOMING`。
 > `ONE PATTERN LEFT.` / `TWO PATTERNS LEFT.`（进度提示）从未实现，也不再需要——删了。
@@ -107,7 +113,7 @@ WE WILL BE BACK FOR BOTH OF YOU.
 | SEQUENCER | `I don't understand.` | 我不太理解...... |
 | OLD MAN | `I didn't either, at first. I was like you. But my predecessor told me one thing: a Sequencer only survives by finishing the rite.` | 我开始的时候其实也和你一样并不知道自己是码序使，但是听我的前辈说，码序者只有真正地完成圣坛的仪式我们才能存活下去。 |
 | SEQUENCER | `...` | ...... |
-| OLD MAN | `You saw me drive off those two red ones. They used to be Sequencers. They got taken. I don't know who went first. All I know is they hate this place now — they tear up the Dark on the Altar, and when there's no Dark left, they come for whoever can still make it.` | 你刚刚应该也看到我驱逐的那两个红色怪物了吧？其实他们原来都是这里的码序使，但是他们最终被红色怪物同化了，最初是谁先变成红色怪物的我也不知道，只知道他们很憎恨这个世界，所以会疯狂地破坏圣坛上的黑域，如果黑羽不存在了他们就会疯狂攻击能制造黑域的码序使，他们真的很可怕，像得了失心疯。 |
+| OLD MAN | `You saw me drive off those two red ones. They used to be Sequencers. Then they turned into this, and I don't know why. I don't know who went first. All I know is they hate this place now — they tear up the Dark on the Altar, and when there's no Dark left, they come for whoever can still make it.` | 你刚刚应该也看到我驱逐的那两个红色怪物了吧？其实他们原来都是这里的码序使，但是他们最终被红色怪物同化了，最初是谁先变成红色怪物的我也不知道，只知道他们很憎恨这个世界，所以会疯狂地破坏圣坛上的黑域，如果黑羽不存在了他们就会疯狂攻击能制造黑域的码序使，他们真的很可怕，像得了失心疯。 |
 | SEQUENCER | `Will that happen to us? What do we do?` | 我们最后也会变成他们那样吗？那我们该怎么办？ |
 | OLD MAN | `Finish the rite. That's all I know. I never managed it. I meant to do it with you — but I can barely call the Anomaly anymore. The writing I still remember, but I can't see what to write. I don't know why.` | 只能试着完成祭坛的仪式了，我到目前都没能成功。我本来想和你一起完成仪式的，但是我发现我现在几乎召唤不出异象了——写我还记得，却再也看不见该往哪里写。我也不知道为什么。 |
 | OLD MAN | `Anyway. I chased them off. They'll be back. It's yours now — you've got something in you. I'll go look outside, see if there's anything left that can help us.` | 总之刚刚红色怪物被我赶跑了，不过他们等会应该还会来。这里就先交给你了，我看你气场很强大，我去外面找一下看看有没有什么东西可以帮助我们复原圣坛。 |

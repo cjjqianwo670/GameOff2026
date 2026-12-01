@@ -17,7 +17,7 @@ TITLE = "STEP 14 · TITLE SCREEN"
 def fresh():
     """TITLE 相位的 Game（**不**调 start_act：开始页在开局之前）。"""
     from src.game import Game
-    return Game(WIN)
+    return Game(WIN, load_settings=False)
 
 
 def render(g, t):

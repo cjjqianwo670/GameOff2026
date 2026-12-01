@@ -1,16 +1,20 @@
 # -*- coding: utf-8 -*-
 """道具验收（2026-11-16 作者定：每幕一个新，固定字母键）。
 
-投放：第二幕时停(E) · 第三幕冲刺(Q) · 第四幕诱饵(F) · 第五幕修复卷轴(G)。
+投放：第二幕时停(E) · 第三幕冲刺(Q) · 第四幕诱饵(F)。
+第 4 个技能「修复卷轴(G)」2026-12-01 删除 —— 作者说它的作用和界丝重复。
 常驻能力进幕自动解锁；一次性消耗品每幕补 1，用完即空。
 """
+
+import re
 
 import pygame
 
 from _act1_common import auto_mono, check, finish, new_game, paint_ok, skip_intro
 from src import story
 from src.config import (
-    DASH_DIST, DECOY_HP, DECOY_LIFE, DECOY_CD, SC_E, SC_F, SC_G, SC_Q, TIME_SLOW_CD, TIME_SLOW_DURATION,
+    AWAKEN_TIME, DASH_DIST, DECOY_HP, DECOY_LIFE, DECOY_CD, SC_E, SC_F, SC_Q,
+    TIME_SLOW_CD, TIME_SLOW_DURATION,
     TIME_SLOW_FACTOR, VALID, WHITE
 )
 from src.entities import Decoy, Monster
@@ -36,8 +40,8 @@ def put(g, cell):
 g = new_game()
 skip_intro(g)
 g.start_act2()
-check("第二幕：时停解锁、冲刺/诱饵/卷轴未解锁",
-      g.has_time_slow and not g.has_dash and not g.has_decoy and g.scroll_count == 0)
+check("第二幕：时停解锁、冲刺/诱饵未解锁",
+      g.has_time_slow and not g.has_dash and not g.has_decoy)
 
 g3 = new_game()
 for (r, c) in sorted(g3.board.must):
@@ -61,25 +65,32 @@ for (r, c) in sorted(g4.must):
     if g4.board.state[r][c] != VALID:
         paint_ok(g4, r, c)
 g4.start_act4()
-check("第四幕：诱饵解锁", g4.has_decoy and g4.scroll_count == 0)
+check("第四幕：诱饵解锁", g4.has_decoy)
+check("技能只剩三个（第 4 个「卷轴」已删）",
+      sorted(story.AWAKEN) == ["dash", "decoy", "timeslow"], str(sorted(story.AWAKEN)))
 
-g5 = new_game()
-for (r, c) in sorted(g5.board.must):
-    paint_ok(g5, r, c)
-g5.start_act2()
-for (r, c) in sorted(g5.must):
-    if g5.board.state[r][c] != VALID:
-        paint_ok(g5, r, c)
-g5.start_act3()
-for (r, c) in sorted(g5.must):
-    if g5.board.state[r][c] != VALID:
-        paint_ok(g5, r, c)
-g5.start_act4()
-for (r, c) in sorted(g5.must):
-    if g5.board.state[r][c] != VALID:
-        paint_ok(g5, r, c)
-g5.start_act5()
-check("第五幕：修复卷轴补 1 个", g5.scroll_count == 1)
+# ==================== 1.5 技能介绍（2026-11-29）====================
+# 作者：「四个技能介绍的太简单，玩家很容易没弄明白这个技能的作用」。
+# 觉醒横幅现在 = 名称 / 按键 / **带数值的效果说明**，且停留时间拉长到能读完。
+for kind in ("timeslow", "dash", "decoy"):
+    entry = story.AWAKEN.get(kind, ())
+    ok = (isinstance(entry, tuple) and len(entry) == 3 and entry[2].strip()
+          and re.search(r"\d", entry[2]) is not None)
+    check("%s：介绍 = 名称 / 按键 / 带数值的效果说明" % kind, ok, repr(entry))
+check("觉醒横幅停留 ≥ 5 秒（够读完说明）", AWAKEN_TIME >= 5.0, "%.1f" % AWAKEN_TIME)
+gA = new_game()
+skip_intro(gA)
+gA.start_act2()
+gA.looked = True               # 假装第一幕已学过 Shift（否则第二幕会再排一条 shift 教学）
+check("解锁时横幅真的用了新时长", gA.awaken_t >= 5.0, "%.1f" % gA.awaken_t)
+# 觉醒横幅和按键教学都是屏幕中央的浮层：横幅播完才轮到教学（2026-11-29，第四幕开局会同时触发）
+gA.show_teach_anim("sweep")
+check("横幅期间教学先排队，不叠在屏幕上",
+      gA.teach_pending == "sweep" and gA.teach_t <= 0,
+      "pending=%r t=%.2f" % (gA.teach_pending, gA.teach_t))
+run(gA, AWAKEN_TIME + 0.5)
+check("横幅播完 → 教学接着播", gA.teach_kind == "sweep" and gA.teach_t > 0,
+      "%r %.2f" % (gA.teach_kind, gA.teach_t))
 
 # ==================== 2. 时停 ====================
 g2 = new_game()
@@ -209,34 +220,5 @@ cell2 = next((r, c) for r in range(2, 23) for c in range(2, 23)
 put(g4c, cell2)
 g4c.handle_event(ev(SC_F))
 check("冷却中按 F 不放", g4c.board.state[cell2[0]][cell2[1]] == WHITE)
-
-# ==================== 5. 修复卷轴 ====================
-g5b = new_game()
-skip_intro(g5b)
-g5b.start_act2()
-g5b.start_act3()
-g5b.start_act4()
-g5b.start_act5()
-g5b.state = "BATTLE"
-g5b.mono_hold = False          # 关掉 A5_M1 独白
-g5b.scroll_count = 1
-g5b.board.detach_board("TL")
-check("（准备）TL 已分离", "TL" in g5b.board.detached)
-g5b.handle_event(ev(SC_G))
-check("按 G 拉回分离板块", "TL" not in g5b.board.detached, str(g5b.board.detached))
-check("卷轴计数 -1", g5b.scroll_count == 0, "%d" % g5b.scroll_count)
-
-# 没分离时按 G 不消耗
-g5c = new_game()
-skip_intro(g5c)
-g5c.start_act2()
-g5c.start_act3()
-g5c.start_act4()
-g5c.start_act5()
-g5c.state = "BATTLE"
-g5c.mono_hold = False
-g5c.scroll_count = 1
-g5c.handle_event(ev(SC_G))
-check("没分离板块时按 G 不消耗", g5c.scroll_count == 1, "%d" % g5c.scroll_count)
 
 finish("道具")

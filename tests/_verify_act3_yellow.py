@@ -283,7 +283,16 @@ check("...黄怪清空（不带着上一把的追兵重开）", g4.yellows == []
 g5 = to_act3()
 g5.yellows = [YellowOne((200, 200)), YellowOne((300, 320))]
 g5.enter_clear()
-check("清屏时黄怪一起被收掉", g5.yellows == [], "%d 只" % len(g5.yellows))
+# 2026-11-29 作者反馈：「完成第三幕之后黄怪直接消失了，而不是被冲击波清除的」。
+# 现在它们留在场上（定住），等波的半径扫过去才被删。
+check("进清屏时黄怪先留在场上（不再凭空消失）", len(g5.yellows) == 2,
+      "%d 只" % len(g5.yellows))
+for _ in range(int(6 * 60)):
+    auto_mono(g5)
+    g5.update(1 / 60)
+    if not g5.yellows:
+        break
+check("冲击波扫到之后才被收掉", g5.yellows == [], "%d 只" % len(g5.yellows))
 
 # ==================== 6.5 剑对每种怪：黄怪两剑，红怪/紫怪一剑 ====================
 g8 = to_act3()

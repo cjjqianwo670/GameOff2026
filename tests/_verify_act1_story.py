@@ -2,6 +2,11 @@
 """步骤 8~11 验收：开场碎码 / 教程链 / 老者赶怪 / 双支线对话。
 
 全部用真实键位事件推进，不直接改状态（除了摆位置）。
+
+2026-11-28 设计变更（作者定）：教程第 1 步改成**出生后就去跟老者说话**。
+  · 开场「老者赶走两只红怪」的演出从「教程结束」提前到**出生时**（他台词里会提到这件事）
+  · `PRESS [T] TO TALK` 不再要求先照过一次灰域；第一幕以前根本没把这个气泡画出来（已修）
+  · 他说完告别句就走；教程剩下的 照/写/写错/擦 由玩家独自完成，全部做完才进空档/开战
 """
 
 import pygame
@@ -9,11 +14,9 @@ import pygame
 from _act1_common import go_to_oldman, auto_mono, check, finish, new_game, reveal_once, shot
 from src.config import (
     PLAYER_START_CELL,
-    CELL, C_CELL_WHITE, C_OLDMAN, CALL_RANGE_PX, CLOSE_RANGE_PX,
+    C_CELL_WHITE, C_OLDMAN, CALL_RANGE_PX,
     DLG_BOX, DLG_LINE_H, GRID_N,
-    DLG_LAST_MIN_SHOW, INTRO_TOTAL, MIRAGE_RADIUS, SC_A, SC_D, SC_ENTER, SC_ESC, SC_J, SC_S,
-    SC_T, SC_W,
-    TUTORIAL_MOVE_SECONDS,
+    DLG_LAST_MIN_SHOW, MIRAGE_RADIUS, SC_D, SC_ENTER, SC_ESC, SC_J, SC_K, SC_T, SC_W,
     WHITE
 )
 from src import story
@@ -43,6 +46,16 @@ def px(g, r, c):
     return g.canvas.get_at(cell_to_rect(r, c).center)[:3]
 
 
+def finish_dialog(g, limit=400):
+    """一路按回车走完整段对话（每句先补完字再翻页）。"""
+    for _ in range(limit):
+        if g.dlg_lines is None:
+            break
+        g.dlg_t = 99.0
+        g.handle_event(ev(SC_ENTER))
+        run(g, 0.05)
+
+
 g = new_game()
 
 # ================= 步骤 8 · 碎码 → 只剩脚下 =================
@@ -70,66 +83,52 @@ far = far[len(far) // 2]
 check("5×5 之外的格子是纯白（灰码没有整张淡入）", px(g, *far) == C_CELL_WHITE, str(px(g, *far)))
 shot(g, "12_wake_footprint.png")
 
-# ================= 步骤 9 · 教程链 =================
-run(g, 10.0)
-# 2026-11-14 设计变更：站着不动的玩家**也要**收到 TRY [SHIFT]（`tut_t >= 6` 的兜底），
-# 否则「不走路」的人永远收不到这条提示。但「移动计时」仍然只算真的在走 —— 这两件事要分开。
-check("站着不动 10 秒也会给 TRY [SHIFT]（站着不动的兜底）",
-      g.prompt_text == story.TUTORIAL_SHIFT, repr(g.prompt_text))
-check("站着不动，移动计时不涨", g.move_time == 0.0, "%.2f" % g.move_time)
-check("站着不动，开场那片灰也不褪（还没按过 Shift）",
-      any(g.board.reveal[r][c] > 0 for r in range(25) for c in range(25)))
+# ================= 步骤 9 · 开场演出：出生时老者赶走两只红怪 =================
+# 2026-11-28：演出提前到出生。先关掉 M1，再让演出自己走。
+run(g, 0.1)
+check("（准备）演出还没播完", not g.opening_done)
+check("教程第 1 步不是 Shift（还没跟他说话）",
+      g.prompt_text != story.TUTORIAL_SHIFT and not g.talked, repr(g.prompt_text))
+check("老者站在圣坛外（不在任何一块石板上）", not g.board.in_altar(*g.oldman.cell),
+      str(g.oldman.cell))
+check("老者一开始朝上（背对玩家，面朝圣坛）", g.oldman.facing == 0, "%d" % g.oldman.facing)
 
-g.input.held.add(SC_S)
-run(g, 2.7)
-g.input.held.add(SC_W)
-run(g, 2.7)
-g.input.held.clear()
-check("移动满 %.0f 秒后提示 Shift" % TUTORIAL_MOVE_SECONDS,
-      g.move_time >= TUTORIAL_MOVE_SECONDS and g.prompt_text == story.TUTORIAL_SHIFT,
-      "%.2f / %r" % (g.move_time, g.prompt_text))
+run(g, 0.6)
+check("开场 0.6 秒：两只红怪进场", len(g.scene_reds) == 2, "%d" % len(g.scene_reds))
+run(g, 1.2)
+check("老者挥起拐杖", g.oldman.staff_t > 0, "%.2f" % g.oldman.staff_t)
+check("红怪放狠话", g.threat_t > 0, "%.2f" % g.threat_t)
+shot(g, "13_threat.png")
 
-put(g, PLAYER_START_CELL)                        # 出生点：左下定位图案，本幕必涂格
-g.handle_event(ev(225))
-check("第一次照出灰域 → M2", g.mono_text == story.M2, repr(g.mono_text[:30]))
-check("照出灰域后进入自由探索", g.state == "FREE_ROAM", g.state)
+run(g, 3.0)
+check("红怪逃走并消失", len(g.scene_reds) == 0, "%d" % len(g.scene_reds))
+check("逃走之后显示 M3", g.mono_last == story.M3, repr(g.mono_last))
+check("老者转回身朝向圣坛", g.oldman.facing == 1, "%d" % g.oldman.facing)
 
-# ================= 步骤 10 · 老者驱赶红怪 =================
-# 2026-11-14：这一段单独开一局来测。现在老者就站在玩家板块下面，教程几乎一迈步就结束，
-# 于是「进 FREE_ROAM 0.4 秒后红怪落下」这场戏会在很早的时候自己播完 ——
-# 挂在长流程那一局上测，只会测到「已经播完了」。
-gS = new_game()
-run(gS, 3.4)
-gS.enter_free_roam()
-check("老者站在圣坛外（不在任何一块石板上）", not gS.board.in_altar(*gS.oldman.cell),
-      str(gS.oldman.cell))
-check("老者一开始朝上（背对玩家，面朝圣坛）", gS.oldman.facing == 0, "%d" % gS.oldman.facing)
+run(g, 0.2)                                     # 关掉 M3
+check("演出播完 → opening_done", g.opening_done)
 
-run(gS, 0.6)
-check("开场 0.6 秒：两只红怪进场", len(gS.scene_reds) == 2, "%d" % len(gS.scene_reds))
-run(gS, 1.2)
-check("老者挥起拐杖", gS.oldman.staff_t > 0, "%.2f" % gS.oldman.staff_t)
-check("红怪放狠话", gS.threat_t > 0, "%.2f" % gS.threat_t)
-shot(gS, "13_threat.png")
-
-run(gS, 3.0)
-check("红怪逃走并消失", len(gS.scene_reds) == 0, "%d" % len(gS.scene_reds))
-check("逃走之后显示 M3", gS.mono_last == story.M3, repr(gS.mono_last))
-check("老者转回身朝向圣坛", gS.oldman.facing == 1, "%d" % gS.oldman.facing)
-
-# ================= 步骤 11 · 对话 =================
-# --- 太远：不显示提示 ---
+# ================= 步骤 10 · 对话 = 教程第 1 步 =================
+# 2026-11-28：不再要求先按过 Shift。走近就该出现 PRESS [T]（第一幕以前这条根本没画出来）。
+check("（准备）还没照过一次灰域", not g.looked and not g.reveal_used)
 put(g, (12, 12))
 run(g, 0.1)
-check("离得远时不显示呼喊提示", g.prompt_text == "", repr(g.prompt_text))
+check("离得远时不显示呼喊提示", g.prompt_text != story.PROMPT_CALL, repr(g.prompt_text))
 
-# --- 坛内呼喊 ---
 go_to_oldman(g)
 run(g, 0.1)
-check("进呼喊范围 → PRESS [T] TO CALL OUT", g.prompt_text == story.PROMPT_CALL, repr(g.prompt_text))
+check("进交流范围 → PRESS [T] TO TALK", g.prompt_text == story.PROMPT_CALL, repr(g.prompt_text))
+# 2026-11-28 修复：第一幕这条提示以前既不在顶栏、也被 `_draw_bottom` 的分支挡掉 —— 从来没画出来过。
+g.draw()
+bx = int(g.oldman.pos.x)
+by = int(g.oldman.pos.y) - 42
+bubble = [g.canvas.get_at((bx, by + dy))[:3] for dy in (-4, 0, 4)]
+check("第一幕：老者头顶真的画出 [T] TALK 气泡", any(p == C_CELL_WHITE for p in bubble),
+      str(bubble))
 check("距离在呼喊范围内", g.oldman_dist() <= CALL_RANGE_PX, "%.0f" % g.oldman_dist())
 g.handle_event(ev(SC_T))
 check("坛内按 T 开始对话", g.state == "DIALOG" and g.dlg_lines is not None)
+check("对话结束回到教程（不是自由探索）", g.dlg_back == "TUTORIAL", g.dlg_back)
 check("坛内支线 13 句 + 最后一句 = 14", len(g.dlg_lines) == 14, "%d" % len(g.dlg_lines))
 # 2026-11-14：第一幕圣坛还裂着，他**不跑上来**（跑上来＝站到码上）。就地转身说话。
 check("圣坛还裂着：老者就地开口（不跑过来）", g.dlg_phase == "talk", g.dlg_phase)
@@ -139,6 +138,7 @@ check("第一句是 OLD MAN", g.dlg_lines[0][0] == story.OLD_MAN)
 
 # 对话期间不能走动、不能涂
 cell0 = g.player.cell
+board0 = [row[:] for row in g.board.state]
 g.input.held.add(SC_D)
 run(g, 0.6)
 g.input.held.clear()
@@ -146,7 +146,7 @@ check("对话期间不能移动", g.player.cell == cell0, "%s -> %s" % (cell0, g
 g.input.held.add(SC_J)
 run(g, 0.3)
 g.input.held.clear()
-check("对话期间不能涂", all(v == WHITE for row in g.board.state for v in row))
+check("对话期间不能涂", g.board.state == board0, "棋盘在对话里被改动了")
 
 # 每句都放得下（折行行数 ≤ 4）
 from src.ui import dialog_lines  # noqa: E402
@@ -167,6 +167,15 @@ check("对话中按 Esc 弹出暂停菜单（不会卡死）", g.state == "PAUSE
 g.handle_event(pygame.event.Event(pygame.KEYDOWN, key=0, scancode=SC_ESC))
 check("暂停菜单里再按 Esc 继续 → 回到对话", g.state == "DIALOG", g.state)
 
+# --- 走完整段对话 → 老者离场，教程继续 ---
+finish_dialog(g)
+check("说完 → 老者开始离场", g.oldman.leaving, "leaving=%s" % g.oldman.leaving)
+check("教程第 1 步完成（talked）", g.talked)
+check("说完回到教程相位（没被踢进自由探索）", g.state == "TUTORIAL", g.state)
+run(g, 4.0)                                     # 他往画面外走
+check("他走远之后：教程继续教 Shift", g.prompt_text == story.TUTORIAL_SHIFT, repr(g.prompt_text))
+check("他走远之后：不再显示 PRESS [T]", g.prompt_text != story.PROMPT_CALL, repr(g.prompt_text))
+
 # --- 坛外呼喊（对话二）在第一幕已经走不到了（2026-11-14 板块制）---
 # 圣坛还裂着的时候玩家**只能站在自己那块板块上**（`can_stand` 判 `fractured()`）：
 # 坛外平地和没接回的板子都站不上去。所以「站在坛外喊他 → 他先转身 → 走近再说」这条支线
@@ -181,12 +190,41 @@ leak = [(r, c) for r in range(25) for c in range(25)
 check("第一幕：坛外平地 / 没接回的板子都不能站（能走的只有已接回的板块）",
       not leak, str(leak[:4]))
 
+# --- 教程剩余步骤做完 → 直接进空档（他人已经走了）---
+put(g, PLAYER_START_CELL)
+g.handle_event(ev(225))                          # 照
+auto_mono(g, 5)
+check("照过一次灰域", g.looked)
+put(g, PLAYER_START_CELL)
+g.board.reveal_around(*PLAYER_START_CELL)
+g.input.held.add(SC_J)
+run(g, 0.1)
+g.input.held.clear()
+check("写下第一笔", g.taught_write)
+put(g, (16, 5))
+g.input.held.add(SC_J)
+run(g, 0.1)
+g.input.held.clear()
+check("写错一格（脏格示范）", g.stain_demoed)
+put(g, (16, 5))
+g.input.held.add(SC_K)
+run(g, 0.1)
+g.input.held.clear()
+check("擦掉 → 五步齐", g.stain_erased)
+run(g, 0.3)
+check("教程结束（他人已走）→ 直接进空档", g.state == "GAP", g.state)
+check("检查点打在「老者离开那一刻」", g.checkpoint is not None)
+
+run(g, 10.2)
+check("空档 10 秒后红怪来袭", g.state == "BATTLE", g.state)
+
 # --- 最后一句：必须再按一次回车，老者才走（2026-11-11 改）---
-# 原来是 `dlg_hold = 1.0` 自动离开，玩家还在看 `If I can.` 人就没了。
+# 这一段走「跳过教程、直接在自由探索里喊他」的老路径（`opening_done` 手工置位）。
 g4 = new_game()
 run(g4, 3.4)
+g4.opening_done = True
 g4.enter_free_roam()
-reveal_once(g4)                                  # 先照过灰域，才允许喊老者（2026-11-14）
+reveal_once(g4)
 go_to_oldman(g4)
 run(g4, 0.1)
 g4.handle_event(ev(SC_T))
@@ -218,8 +256,9 @@ check("这一下回车 → 老者才开始离开", g4.state == "FREE_ROAM" and g
 # --- 连按回车不能把最后一句跳过去（2026-11-11 修）---
 g5 = new_game()
 run(g5, 3.4)
+g5.opening_done = True
 g5.enter_free_roam()
-reveal_once(g5)                                  # 先照过灰域，才允许喊老者（2026-11-14）
+reveal_once(g5)
 go_to_oldman(g5)
 run(g5, 0.1)
 g5.handle_event(ev(SC_T))
@@ -243,27 +282,8 @@ run(g5, DLG_LAST_MIN_SHOW + 0.2)                # 停留够了再按才走
 g5.handle_event(ev(SC_ENTER))
 check("停留够之后再按 → 老者离开", g5.oldman.leaving, "%s leaving=%s" % (g5.state, g5.oldman.leaving))
 
-# --- 回到 g：坛内支线走完整段对话 → 老者离开 → GAP ---
-# 2026-11-17：ESC 不再打断对话（改弹暂停菜单，上面已验），g 仍停在 DIALOG，直接走完即可
-check("暂停后仍在对话中", g.state == "DIALOG", g.state)
-# --- 走完整段对话 → 老者离开 → GAP ---
-for _ in range(40):
-    g.handle_event(ev(SC_ENTER))
-    auto_mono(g)
-    g.update(1 / 60)
-run(g, DLG_LAST_MIN_SHOW + 0.3)
-g.handle_event(ev(SC_ENTER))
-run(g, 0.2)
-check("最后一句之后老者开始离开", g.state == "FREE_ROAM" and g.oldman.leaving, g.state)
-run(g, 4.6)                                     # 他现在走的是板块**左侧**那条路，出画面要 ~3.7s
-check("老者走后进入 10 秒空档", g.state == "GAP", g.state)
-check("检查点打在「老者离开那一刻」", g.checkpoint is not None)
-
-run(g, 10.2)
-check("空档 10 秒后红怪来袭", g.state == "BATTLE", g.state)
-
 # ================= 防死胡同：教程不该把人锁住 =================
-# 1) 一路往上走会走出圣坛（论坛外按 Shift 没灰域），但走近老者就会自动往下走
+# 1) 一路往上走会被板块边界挡住；走满 5 秒也只是「学会走路」，第 1 步仍是去找老者
 g3 = new_game()
 run(g3, 3.4)
 check("醒来在教程相位", g3.state == "TUTORIAL", g3.state)
@@ -275,7 +295,11 @@ g3.input.held.clear()
 check("一路往上会被板块边界挡住（留在 BL 里）", g3.board.in_altar(*g3.player.cell),
       str(g3.player.cell))
 check("…而且停在 BL 的顶沿（走不动了）", g3.player.cell[0] == 13, str(g3.player.cell))
-check("走到老者附近 → 自动进入自由探索（不卡在教程）", g3.state == "FREE_ROAM", g3.state)
+check("走满 5 秒 → 只算学会走路，教程仍停在第 1 步（去找老者）",
+      g3.state == "TUTORIAL" and not g3.talked and g3.prompt_text != story.TUTORIAL_SHIFT,
+      "%s / %r" % (g3.state, g3.prompt_text))
+run(g3, 61.0)
+check("教程 60 秒兜底放行（不把人锁死）", g3.state == "FREE_ROAM", g3.state)
 # 往右走一段，确认在板块内是能自由移动的
 before = g3.player.cell
 g3.input.held.add(SC_D)
@@ -295,6 +319,23 @@ for _ in range(3):
     g4.handle_event(ev(225))
     run(g4, 0.05)
 check("坛外连按三次 → 放行，不再卡在教程", g4.state == "FREE_ROAM", g4.state)
+
+# ================= 对话要面对面（2026-11-29） =================
+# 作者：正常对话应该面对面，但原来玩家站在哪儿按 T 就在哪儿开聊。现在先自动走过去。
+g9 = new_game()
+run(g9, 3.4)
+g9.opening_done = True                           # 跳过开场演出（这一段只测走近）
+g9.enter_free_roam()
+put(g9, (14, 5))                                 # 老者右边 3 格，仍在 CALL_RANGE_PX 内
+g9.handle_event(ev(SC_T))
+check("站远了按 T：先进「走近」相位", g9.state == "DIALOG" and g9.dlg_phase == "approach",
+      "%s / %s" % (g9.state, g9.dlg_phase))
+run(g9, 1.2)
+check("自己走到老者面前（他右边一格）", g9.player.cell == (14, 2), str(g9.player.cell))
+check("两人面对面：玩家朝左、老者朝右",
+      g9.player.facing == 2 and g9.oldman.facing == 3,
+      "%d / %d" % (g9.player.facing, g9.oldman.facing))
+check("走到位才开口", g9.dlg_phase == "talk", g9.dlg_phase)
 
 # ================= 老者：必须从第一帧就在画布上 =================
 def has_color(g, pos, color, r=12):

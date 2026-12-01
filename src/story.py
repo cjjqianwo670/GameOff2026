@@ -23,9 +23,22 @@ ACT5_TITLE = "ACT 5 \u2014 END"
 
 TUTORIAL_MOVE = "[W] UP    [S] DOWN    [A] LEFT    [D] RIGHT"
 TUTORIAL_SHIFT = "TRY [SHIFT]"
-PROMPT_CALL = "PRESS [T] TO CALL OUT"
+
+# ==== 教程三步（2026-11-27 新增 C3）====
+# 旧版走进老者范围就直接放行，玩家平均 8 秒「毕业」、只学了走路（模拟实测见工作日志）。
+# 现在走 → 照 → 写各完成一次才进自由探索，这三条是顶部目标条上的「第 N 步」。
+TUT_STEP1 = "STEP 1 \u00b7 GO TO THE OLD MAN  [T]"
+TUT_STEP2 = "STEP 2 \u00b7 LIGHT THE GROUND  [SHIFT]"
+TUT_STEP3 = "STEP 3 \u00b7 [SHIFT] TO LIGHT THE GREY, THEN [J]"
+# 第四、五步（2026-11-28 新增）：玩家一直不懂「为什么会有脏格」，那就让他在教程里亲手犯一次。
+TUT_STEP4 = "STEP 4 \u00b7 [J] ON A WHITE CELL IN THE ALTAR"
+TUT_STEP5 = "STEP 5 \u00b7 A STAIN.  [K] TO CLEAR IT"
+TUT_STAIN_TIP = "NO GREY = A STAIN.  [K] TO CLEAR IT"   # 第四步犯完错，顶部条上解释「为什么」
+TUT_TALK_FIRST = "GO TALK TO HIM  [T]"                  # 逃出教程 / 涂满了还没说话：过不了关的原因
+PROMPT_CALL = "PRESS [T] TO TALK"
 PROMPT_WRITE = "PRESS [J] TO WRITE HERE"   # 第一次站在灰域上：J 从来没被教过（2026-11-14 补）
 PROMPT_PICK = "PRESS [B] TO PICK UP"
+TRY_SWORD = "TRY [U] TO SWING"          # 第二幕收尾捡到剑：给一段练习时间
 HINT_CLEAR = "[K] TO CLEAR IT."            # 第一次涂脏格时教 K（从旧 STAIN_WARNING 拆出，按键相关保留）
 HINT_WAVE2 = "%d LEFT.  TWO CORNERS."      # （旧文案，第一幕改板块制后不再用）
 HINT_BOARD = "%d LEFT.  ANOTHER SLAB."     # 合并一块板块后：还剩多少格
@@ -42,18 +55,25 @@ HINT_THREAD_CAST = "[I] TO SPAN THE GAP"                     # 站在裂缝旁�
 HINT_SWEEP = "HOLD [J] TO SWEEP \u2014 THE GREY, NOT THE BLIND"   # 第四幕：按住 J 扫灰域，盲格不写
 HINT_TOLERANCE = "ERRORS %d / %d \u2014 IT ONLY NEEDS TO READ"      # 第五幕：错误压进容量就能被读出来
 
+# ==== 第一幕上手兜底（2026-11-27 新增）====
+# 真人试玩反馈「不知道怎么玩」：目标只存在于右侧面板的「DARK 0 / 34」里，玩家不会自己把它
+# 翻译成「补完这块石板」；灰域 5 秒就褪，全游戏没有一句字说过；卡住时也没有任何兜底。
+# 三条都只补**事实**，不加新玩法、不改规则。
+FILL_SLAB = "FILL THIS SLAB  %d LEFT"          # 第一幕常驻目标（世界区顶部中间）
+FADE_TIP = "It fades. Write while it's lit."   # 第一次照出灰域后 5.5 秒、还没写下第一笔时
+STUCK_TIP = "[SHIFT] TO LOOK.  STAND ON THE GREY, THEN [J]."   # 第一幕卡住 20 秒，只说一次
+
 # ==== 道具（2026-11-16 作者定：每幕一个新，固定字母键）====
 HINT_TIME_SLOW = "[E] TO HOLD THEM STILL"                          # 第二幕：时停
 HINT_DASH = "[Q] TO DASH"                                          # 第三幕：冲刺
 HINT_DECOY = "[F] TO LAY A DECOY"                                  # 第四幕：诱饵
-HINT_SCROLL = "[G] TO PULL A SLAB BACK"                            # 第五幕：修复卷轴
 
 # ==== 2. 内心独白（不打断操作）====
 # 2026-11-12：原「叙事型系统提示」都搬到这里，变成码序使的嘀咕（增强代入感）。
 # 除了上面那几条按键 / 道具 / 行动指令，别再用全大写系统提示「念」这些。
 
 M1 = "Who am I?\nWhere is this?"
-M2 = "Why do I feel the pattern under the floor... moving?"
+M2 = "What is this thing under my feet?"
 M3 = "Why you two?"
 # 第一幕第一波清完之后的一句（2026-11-14 拆两波）：老者交代过「每写完一部分，圣坛会护你一会儿」
 A1_WAVE = "One corner holds.\nIt pushed them back."
@@ -95,7 +115,7 @@ DIALOG_ONE = [
     (OLD_MAN, "I didn't either, at first. I was like you. But my predecessor told me one thing: a "
               "Sequencer only survives by finishing the rite."),
     (SEQUENCER, "..."),
-    (OLD_MAN, "You saw me drive off those two red ones. They used to be Sequencers. They got taken. I "
+    (OLD_MAN, "You saw me drive off those two red ones. They used to be Sequencers. Then they turned into this, and I don't know why. I "
               "don't know who went first. All I know is they hate this place now \u2014 they tear up the "
               "Dark on the Altar, and when there's no Dark left, they come for whoever can still make it."),
     (SEQUENCER, "Will that happen to us? What do we do?"),
@@ -172,18 +192,24 @@ A2_THREAD_BRIDGE = "It won't hold long."      # 第一次搭成通道：飘字�
 A2_TIMESLOW = "I can make the pattern hold them still."       # 第二幕：时停
 A3_DASH = "I can cross the lines in one step."                # 第三幕：冲刺
 A4_DECOY = "A false cell. Let them chase it."                 # 第四幕：诱饵
-A5_SCROLL = "One loose slab. I can pull it back."             # 第五幕：修复卷轴
 
 # 天赋觉醒横幅（2026-11-16：屏幕中央大横幅，比飘字更醒目，不冻世界）
+# 2026-11-29 作者：「四个技能介绍的太简单，玩家很容易没弄明白这个技能的作用」——
+# 每一项多一句**效果说明**（带真实数值：持续 / 减速 / 冷却 / 格数 / 次数），
+# 由 `ui._draw_awaken()` 折行画在名字下面；改 config 的数值时记得同步这几句。
 AWAKEN = {
-    "timeslow": ("TIME SLOW", "[E]"),
-    "dash": ("DASH", "[Q]"),
-    "decoy": ("DECOY", "[F]"),
-    "scroll": ("PULL BACK", "[G]"),
+    "timeslow": ("TIME SLOW", "[E]",
+                 "EVERY MONSTER MOVES 70% SLOWER FOR 3s.\n20s COOLDOWN."),
+    "dash": ("DASH", "[Q]",
+             "STEP 3 CELLS THE WAY YOU FACE.\nSTOPS AT WALLS AND GAPS.  5s COOLDOWN."),
+    "decoy": ("DECOY", "[F]",
+              "A FAKE CELL THAT LURES MONSTERS AWAY FROM YOU.\n"
+              "PUT IT ON A WHITE CELL IN THE ALTAR.\n"
+              "LASTS 10s OR 4 HITS.  25s COOLDOWN."),
 }
 
 # 按键教学动画（2026-11-20）：键帽文本 + 右侧短标签，画法在 ui.py。
-# 元组 = (短标签, 键帽文本)；E/Q/F/G 四技能走觉醒横幅（AWAKEN），不在此列。
+# 元组 = (短标签, 键帽文本)；E/Q/F 三技能走觉醒横幅（AWAKEN），不在此列。
 TEACH = {
     "move":    ("MOVE",    "WASD"),
     "shift":   ("ANOMALY", "SHIFT"),
@@ -295,10 +321,13 @@ EPILOGUE_FINAL = "You were here."
 
 # ==== 第二圣坛（2026-11-25 新增）：把老者的码补全 ====
 # 第五幕结局页按回车 → 传送到第二圣坛（无怪）。骨架已经在那儿，缺的是数据区。
-ACT6_M1 = ("The map was right.\nA second altar \u2014 his frame is still here.\n"
-           "The words are gone.")
+ACT6_M1 = ("The map has his words.\n"
+           "Maybe I can use them to bring him back.")
 # 扫描读完、老者重新出现时他说的一句
 ACT6_BACK = "You wrote it down.\nSo I wasn't forgotten."
+ACT6_SHIFT_REFUSE = "THIS ISN'T MY CODE \u2014 THE MAP HAS IT"   # 第二圣坛按 Shift（底部提示条）
+MAP_CARD_TITLE = "THE MAP"                                        # 进第二圣坛时翻开的地图卡片
+MAP_CARD_SUB = "HIS CODE \u2014 EVERY CELL OF IT"
 # 第二圣坛通关后的结局页标题
 ACT6_END_TITLE = "THE END"
 

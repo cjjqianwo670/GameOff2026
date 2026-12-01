@@ -5,7 +5,7 @@
 
 布局（逻辑画布 1360×1000）：
     0~840     世界（30×30 生成环，正中 25×25 主网格，圣坛是中间 21×21）
-    840~1360  状态面板（血量 / 进度 / 脏格 / 红怪数；捡到道具后再出 8 格物品栏与 21×21 进度图）
+    840~1360  状态面板（血量 / 进度 / 脏格 / 红怪数；捡到道具后再出 4 格物品栏与 21×21 进度图）
     12~48     顶部 HUD  ·  830~900 内心独白  ·  918 键位与提示  ·  940~ 系统消息
 """
 
@@ -25,7 +25,7 @@ from src.config import (
     BAG_SLOTS, CELL, CLEAR_WAVE_WIDTH, C_ACCENT, C_ALTAR, C_BG, C_BG_GRID, C_CELL_BLACK,
     C_BAG_SLOT, C_CELL_LINE, C_CELL_WHITE, C_DIM, C_ERASING, C_ITEM,
     C_MONSTER, C_MUST,
-    C_OUTLINE, C_PURPLE, C_GREEN, C_MIRAGE, C_CORE, C_CORE_BROKEN,
+    C_OUTLINE, C_PURPLE, C_YELLOW, C_GREEN, C_MIRAGE, C_CORE, C_CORE_BROKEN,
     C_OLDMAN, C_PANEL, C_PANEL_LINE, C_RING,
     C_BOX, C_PAPER, C_TEXT, C_WARN,
     C_THREAD, C_THREAD_DIM, C_THREAD_GLOW,
@@ -41,7 +41,7 @@ from src.config import (
     SPAWN_PX, STAIN_LIMIT, SWORD_RANGE, SWORD_SWING_TIME, TARGET_N, TOAST_LIFT,
     TARGET_OFFSET, THREAT_Y, TIME_SLOW_CD, DASH_CD, DECOY_CD, VALID, WHITE, WINDOW_H, WINDOW_W,
     TEACH_TIME, TEACH_FADE_IN, TEACH_FADE_OUT, TEACH_PULSE_HZ, TEACH_LOOP,
-    TEACH_PLATE_W, TEACH_PLATE_H, TEACH_DEMO_CELL
+    TEACH_PLATE_W, TEACH_PLATE_H, TEACH_DEMO_CELL, AWAKEN_DESC_W
 )
 from src.grid import cell_center, cell_to_rect, target_rect
 from src.qr import ERROR_TOLERANCE, finder_cores
@@ -64,6 +64,8 @@ TITLE_GROW = 1.7                                 # 「写出来」用多久（�
 # 标题下那行小字。原来写的是「ACT 1」—— 但这一页是**整局**的封面（五幕、也包含通关后回到这里），
 # 标幕号既多余又不对。留空 = 不画；想放一句副标题就改这里。
 TITLE_SUB = ""
+TITLE_LANG_Y = 664
+HINT_TOP_Y = 84                                  # 系统提示放在「圣坛上面」这一条线上（2026-12-01 作者：底部容易漏）                               # 封面上的语言按钮（2026-11-30：从暂停菜单挪过来）
 C_RULE = (72, 104, 140)                          # 标题下那条细线（比面板线亮一档，才看得见）
 C_CODE_FAR = (26, 42, 62)                        # 水印墨色：只比底色亮一点，是纹理不是图案
 C_CODE_NEAR = (58, 88, 124)                      # 扫描带经过时被点亮的墨色
@@ -151,6 +153,24 @@ def _title_word(g: "Game"):
     return imgs
 
 
+def title_lang_rects(g):
+    """封面上两个语言按钮的矩形：`[("en", rect), ("zh", rect)]`。
+
+    绘制和点击共用这一份布局，改位置只改 `TITLE_LANG_Y`。
+    每个标签用**它自己那套字体**渲染（英文的自带字体没有中文字形）。
+    """
+    opts = (("en", "ENGLISH"), ("zh", "中文"))
+    pad, gap = 30, 16
+    widths = [g.font_in(code).size(label)[0] + pad for code, label in opts]
+    total = sum(widths) + gap
+    x = (WINDOW_W - total) // 2
+    out = []
+    for (code, label), w in zip(opts, widths):
+        out.append((code, pygame.Rect(x, TITLE_LANG_Y - 17, w, 34)))
+        x += w + gap
+    return out
+
+
 def _draw_title_word(g: "Game", s, t):
     """标题：暗影托底 → 两道错位青色残影（每 2.6 秒抖一下）→ 主字 → 一条扫描线扫过。"""
     main, ghost, shadow = _title_word(g)
@@ -202,7 +222,7 @@ def _draw_call_bubble(g: "Game", s, ox, oy):
     """
     key_img = g.f_small.render("T", True, C_ACCENT)
     key_w = key_img.get_width() + 18                  # 与 _keycap 的键帽宽一致
-    label = g.f_small.render(T("CALL"), True, C_CELL_BLACK)
+    label = g.f_small.render(T("TALK"), True, C_CELL_BLACK)
     pad_x, pad_y, gap = 10, 6, 8
     bw = pad_x + key_w + gap + label.get_width() + pad_x
     bh = 28 + pad_y * 2
@@ -232,7 +252,7 @@ def _draw_call_bubble(g: "Game", s, ox, oy):
 
 def _draw_title_enter(g: "Game", s, t):
     """进场提示：一个呼吸的框（不硬闪），右边一颗跟着闪的光标。"""
-    label = g.f_main.render(T("PRESS ENTER"), True, C_TEXT)
+    label = g.f_main.render(T("PRESS ENTER TO START"), True, C_TEXT)
     box = pygame.Rect(0, 0, label.get_width() + 56, 46)
     box.center = (WINDOW_W // 2, 596)
     k = 0.5 + 0.5 * math.sin(t * 2.4)                    # 0 → 1 呼吸
@@ -275,6 +295,13 @@ def draw_title(g: "Game"):
         center_txt(g, TITLE_SUB, (WINDOW_W // 2, 436), g.f_main, C_ERASING)
 
     _draw_title_enter(g, s, t)
+    for code, rect in title_lang_rects(g):           # 语言：当前那个描边 + 亮色
+        cur = (g.lang == code)
+        s.fill(C_CELL_BLACK, rect)
+        pygame.draw.rect(s, C_ACCENT if cur else C_PANEL_LINE, rect, 1)
+        label = "ENGLISH" if code == "en" else "中文"
+        img = g.font_in(code).render(label, True, C_ACCENT if cur else C_DIM)
+        s.blit(img, img.get_rect(center=rect.center))
     _draw_title_controls(g, s, 720)
 
     center_txt(g, T("ESC: QUIT      F1: DEBUG"), (WINDOW_W // 2, 838), g.f_small, C_DIM)
@@ -984,14 +1011,15 @@ def _draw_spread(g, s):
 
 def draw_player(g: "Game", s):
     p = g.player
-    moving = g.input.dir4() is not None
+    # 对话前「自己走过去」那段也要迈步：不然人是一格一格瞬移，像被闪过去（2026-11-29）
+    moving = g.input.dir4() is not None or (g.state == "DIALOG" and g.dlg_phase == "approach")
     # 玩家站在分离板块上时，视觉上要跟着板块一起被推开（否则悬浮在虚空里）
     px, py = _cell_screen_center(g.board, *p.cell)
     sprites.draw_sequencer(s, px, py, p.facing, g.anim_t, moving,
                            glow=g.glow, has_bag=g.has_bag,
                            has_sword=g.has_sword,
                            swing=(g.swing_t / SWORD_SWING_TIME) if g.swing_t > 0 else 0.0)
-    if g.swing_t > 0:                                # 挥剑：身前一道弧，很快消失
+    if g.swing_t > 0 and g.has_sword:                # 挥剑：身前一道弧，很快消失（没剑不画）
         _draw_swing(g, s)
     if g.fill_t > 0:                                 # 按住 J 写格式格：脚下长出一圈进度
         _draw_fill_ring(g, s, pygame.Vector2(px, py))
@@ -1069,9 +1097,64 @@ def draw_bar(g: "Game", rect, frac, color, back=(12, 20, 32)):
     pygame.draw.rect(s, C_PANEL_LINE, rect, 1)
 
 
+def _draw_objective(g: "Game"):
+    """第一幕的「看这里」：进度 / 灰域会褪 / 卡住提示，**都用同一块位置**。
+
+    没有它，玩家只能从右侧面板的「黑域 0 / 34」自己反推「我要把这整块补满」——
+    2026-11-27 真人试玩反馈「不知道怎么玩」。第一次放在窗口顶边，反馈「位置太偏，注意不到」，
+    所以挪到圣坛上沿之上（y=84）、加底板、用主字号；三条教学消息轮流占用这一块，
+    玩家的眼睛只需要盯一个地方，不用在屏幕四角找字。
+    """
+    if g.act != 1 or g.state in ("DEAD", "END"):
+        return
+    # 第一幕的**所有**提醒只用这一块：系统提示 > 操作提示 > 灰域会褪 > 教程步骤 > 进度。
+    # 2026-11-27 作者反馈：顶部「还差 34 格」+ 底部「试试 [SHIFT]」一上一下，眼睛来回跑很累。
+    if g.hint_t > 0 and g.hint_text:
+        text, col = T(g.hint_text), C_WARN
+    elif g.prompt_text and g.prompt_text != story.PROMPT_CALL:
+        # 呼喊提示本身是老者头顶的气泡（贴着角色），不在这条上重复
+        text, col = T(g.prompt_text), C_ACCENT
+    elif g.fade_tip_t > 0:                                   # 第一次照出灰域：灰会褪
+        text, col = T(story.FADE_TIP), C_ACCENT
+    elif g.state == "FREE_ROAM" and not g.talked:
+        # 60 秒兜底逃出教程（或任何没说过话就到了这里的情况）：过不了关的原因说清楚
+        text, col = T(story.TUT_TALK_FIRST), C_ACCENT
+    elif g.state == "TUTORIAL":                              # 教程五步：说话 → 照 → 写 → 写错 → 擦掉
+        if not g.talked:
+            step = 1
+        elif not g.looked:
+            step = 2
+        elif not g.taught_write:
+            step = 3
+        elif not g.stain_demoed:
+            step = 4
+        else:
+            step = 5
+        text = T((story.TUT_STEP1, story.TUT_STEP2, story.TUT_STEP3,
+                  story.TUT_STEP4, story.TUT_STEP5)[step - 1])
+        col = C_TEXT
+    else:
+        owed = len(g.must) - g.board.progress()
+        if owed <= 0:
+            return
+        text = T("FILL THIS SLAB  %d LEFT" % owed)
+        col = C_ACCENT if g.obj_flash_t > 0 else C_TEXT
+    img = g.f_main.render(text, True, col)
+    pad_x, pad_y = 20, 7
+    plate = pygame.Rect(0, 0, img.get_width() + pad_x * 2, img.get_height() + pad_y * 2)
+    plate.center = (PLAY_W // 2, 84)
+    veil = pygame.Surface(plate.size, pygame.SRCALPHA)
+    veil.fill((8, 14, 22, 180))
+    g.screen.blit(veil, plate.topleft)
+    pygame.draw.rect(g.screen, C_PANEL_LINE, plate, 1, border_radius=8)
+    g.screen.blit(img, img.get_rect(center=plate.center))
+
+
 def draw_hud(g: "Game"):
     s = g.screen
     b = g.board
+
+    _draw_objective(g)
 
     # ---- 顶部 ----
     txt(g, T("ALTAR II") if g.act >= 6 else T("ACT %d" % g.act),
@@ -1131,8 +1214,7 @@ def draw_hud(g: "Game"):
                 else T("THE FRAME IS BROKEN"), (x, 252), g.f_small, C_MONSTER)
         else:
             txt(g, T("IT READS AT %d OR LESS" % ERROR_TOLERANCE), (x, 252), g.f_small, C_DIM)
-        txt(g, T("STAINS"), (x, 280), g.f_small, C_DIM)
-        txt(g, "%d / %d" % (b.stains, STAIN_LIMIT), (x + PANEL_INNER, 276), g.f_panel, C_TEXT, right=True)
+        # 第五幕没有脏格（第四幕起「盲格跳过」），这一行不画。
         txt(g, T("RED ON FIELD"), (x, 340), g.f_small, C_DIM)
         txt(g, str(len(g.monsters)), (x + PANEL_INNER, 336), g.f_panel,
             C_MONSTER if g.monsters else C_TEXT, right=True)
@@ -1157,16 +1239,25 @@ def draw_hud(g: "Game"):
              C_MONSTER if awaiting_fill else C_TEXT)
 
     # 脏格：本幕**累计**涂错格数，擦掉不减；超过额度就转红（那时每次扣血）
+    # 第四幕起「按住 J 只扫灰域、盲格跳过」，已不再产生脏格（A4_NO_STAIN），
+    # 这一行从第四幕起永远是 0 / 10 —— 只在还讲这条规则的前三幕显示。
     stains = b.stains
-    st_col = C_MONSTER if stains > STAIN_LIMIT else (C_WARN if stains > STAIN_LIMIT * 0.7 else C_TEXT)
-    txt(g, T("STAINS"), (x, 280), g.f_small, C_DIM)
-    txt(g, "%d / %d" % (stains, STAIN_LIMIT), (x + PANEL_INNER, 276), g.f_panel, st_col, right=True)
+    if g.act <= 3:
+        st_col = C_MONSTER if stains > STAIN_LIMIT else (C_WARN if stains > STAIN_LIMIT * 0.7 else C_TEXT)
+        txt(g, T("STAINS"), (x, 280), g.f_small, C_DIM)
+        txt(g, "%d / %d" % (stains, STAIN_LIMIT), (x + PANEL_INNER, 276), g.f_panel, st_col, right=True)
 
     txt(g, T("RED ON FIELD"), (x, 340), g.f_small, C_DIM)
     txt(g, str(len(g.monsters)), (x + PANEL_INNER, 336), g.f_panel,
         C_MONSTER if g.monsters else C_TEXT, right=True)
 
-    if g.act >= 2:                                   # 第二幕才有紫怪
+    # 第三幕的追兵是**黄怪**（它们冲着老者来），紫怪 2026-11-16 起延后到第四幕才刷。
+    # 这里原来写 `act >= 2` 挂紫怪，第三幕会一直显示「场上紫怪 0」，而真正的黄怪没地方显示。
+    if g.act == 3:
+        txt(g, T("YELLOW ON FIELD"), (x, 372), g.f_small, C_DIM)
+        txt(g, str(len(g.yellows)), (x + PANEL_INNER, 368), g.f_panel,
+            C_YELLOW if g.yellows else C_TEXT, right=True)
+    elif g.act >= 4:
         txt(g, T("PURPLE ON FIELD"), (x, 372), g.f_small, C_DIM)
         txt(g, str(len(g.purples)), (x + PANEL_INNER, 368), g.f_panel,
             C_PURPLE if g.purples else C_TEXT, right=True)
@@ -1186,12 +1277,13 @@ def _draw_bottom(g, s):
     # ---- 底部：键位 + 提示 + 系统消息 ----
     if g.state == "DIALOG":
         pass                                    # 对话框自带 ENTER 提示，底部别再摆键位表
-    elif g.state == "TUTORIAL" and g.prompt_text:
-        # 教程阶段那句提示本身就是键位表，不用再摆一遍
-        center_txt(g, T(g.prompt_text), (PLAY_W // 2, HINT_Y + 10), g.f_prompt, C_ACCENT)
+    elif g.state == "TUTORIAL":
+        # 教程期的提醒**只在顶部那一块**（`_draw_objective`）：第一步/第二步/第三步连按键一起写，
+        # 底部再来一句「试试 [SHIFT]」就是同一句话说两遍（2026-11-27 作者要求合并）。
+        pass
     elif g.state != "SCAN":                     # 扫描时世界只剩那一束光，别摆键位
         # 常驻键位表（C6：关键键别只弹一次，错过就卡住）
-        keys = T("[WASD] MOVE   [SHIFT] ANOMALY   [J] DARK   [K] ERASE   [T] CALL")
+        keys = T("[WASD] MOVE   [SHIFT] ANOMALY   [J] DARK   [K] ERASE   [T] TALK")
         if g.act >= 6:                          # 第二圣坛：只有走、看、写；骨架不许擦
             keys = T("[WASD] MOVE   [SHIFT] ANOMALY   [J] DARK")
         elif g.act >= 5:                        # 第五幕：只修，不再有"扫"的新东西
@@ -1210,22 +1302,30 @@ def _draw_bottom(g, s):
                 keys += T("   [Q] DASH")
             if g.has_decoy:
                 keys += T("   [F] DECOY")
-            if g.scroll_count > 0:
-                keys += T("   [G] PULL")
         txt(g, keys, (HUD_X, HINT_Y), g.f_small, C_ERASING)
-        if g.prompt_text:
-            if g.prompt_text == story.PROMPT_CALL and g.oldman is not None and not g.oldman.gone:
-                # T 呼叫提示：老者头顶一个小的对话气泡（键帽 [T] + CALL）
-                _draw_call_bubble(g, s, int(g.oldman.pos.x), int(g.oldman.pos.y))
-            else:
-                # 其他操作提示（PRESS [J] / [B] 之类）：棋盘下方居中
-                center_txt(g, T(g.prompt_text), (PLAY_W // 2, HINT_Y - 100), g.f_prompt, C_ACCENT)
+
+    # 操作提示：**不挂在上面的状态分支里** —— 教程相位（`TUTORIAL`）也要画老者头顶的 T 气泡。
+    # 2026-11-28 前这两层各自的判断（`g.act != 1` + 只在非 TUTORIAL 分支）叠在一起，
+    # 让第一幕的 `PRESS [T] TO TALK` 从来没被画出来过。
+    if g.prompt_text and g.state != "SCAN" and not (g.mono_hold or g.mono_t > 0):
+        # 第一幕的操作提示在顶部目标条上（一个地方看），这里只管第二幕之后的；
+        # 但「呼喊提示」例外：它是老者头顶的气泡，第一幕 / 教程里也要画。
+        # 心声在播时不画操作提示：此刻世界冻着、按什么都没用，而提示会压在心声框上
+        # （第一次按 Shift 必定同时触发 M2 和「按 J 在这里写」，叠在一起像渲染坏了）。
+        if g.prompt_text == story.PROMPT_CALL and g.oldman is not None and not g.oldman.gone:
+            # T 呼叫提示：老者头顶一个小的对话气泡（键帽 [T] + CALL）
+            _draw_call_bubble(g, s, int(g.oldman.pos.x), int(g.oldman.pos.y))
+        elif g.act != 1:
+            # 其他操作提示（PRESS [J] / [B] 之类）：棋盘下方居中
+            center_txt(g, T(g.prompt_text), (PLAY_W // 2, HINT_Y - 100), g.f_prompt, C_ACCENT)
 
     # 心声：暂停中（mono_hold）时 mono_t 是 0，所以两个条件都要认
     if g.mono_text and (g.mono_hold or g.mono_t > 0):
         _draw_monologue(g, s)
 
-    if g.hint_t > 0 and g.hint_text:
+    if g.hint_t > 0 and g.hint_text and g.act != 1 and not g.map_card:   # 翻地图时不叠提示
+        # 第一幕的系统提示统一画在顶部目标条（_draw_objective），底部不再重复。
+        # 卡住提示也走那里，这里一并跳过。
         _draw_hint(g, s)
 
     _draw_awaken(g, s)
@@ -1254,7 +1354,7 @@ def _bag_icon(kind):
 
 def _draw_bag(g, s, x, y):
     txt(g, T("BAG"), (x, y), g.f_small, C_DIM)
-    cols, rows = 4, 2
+    cols, rows = 4, 1
     gap = 12
     w = (PANEL_INNER - gap * (cols - 1)) // cols
     h = 62
@@ -1292,44 +1392,48 @@ def _draw_thread_icon(g, s, rect, count):
 
 
 def _draw_abilities(g, s, x, y):
-    """技能区（物品栏下方）：4 个技能图标 + CD 遮罩 + 一次性道具数量。
+    """技能区（物品栏下方）：3 个技能图标 + 键位 + 名称 + CD 遮罩。
 
-    常驻能力（时停/冲刺/诱饵）显示冷却遮罩；一次性（卷轴）显示剩余数量。
-    未解锁的格子显示暗占位。
+    2026-11-29：解锁时那句觉醒横幅会飘走，玩家打起来就忘了哪个键是什么 ——
+    所以槽位左上角常驻按键、底部常驻名称（和 `story.AWAKEN` 同一套名字，不再另写字）。
     """
     txt(g, T("ABILITIES"), (x, y), g.f_small, C_DIM)
-    cols = 4
+    cols = 3
     gap = 14
     w = (PANEL_INNER - gap * (cols - 1)) // cols
-    h = 70
+    h = 86
+    keys = ("E", "Q", "F")
     # 每个技能：kind / 是否解锁 / 冷却进度(0~1) / 剩余数量
     abilities = [
         ("timeslow", g.has_time_slow, _cd_frac(g.time_slow_cd, TIME_SLOW_CD), None),
         ("dash", g.has_dash, _cd_frac(g.dash_cd, DASH_CD), None),
         ("decoy", g.has_decoy, _cd_frac(g.decoy_cd, DECOY_CD), None),
-        ("scroll", g.scroll_count > 0, None, g.scroll_count),
     ]
     for i, (kind, unlocked, cd, count) in enumerate(abilities):
         rect = pygame.Rect(x + i * (w + gap), y + 26, w, h)
-        if not unlocked:
-            s.fill(C_BAG_SLOT, rect)
-            pygame.draw.rect(s, C_PANEL_LINE, rect, 1, border_radius=4)
-            continue
         s.fill(C_BAG_SLOT, rect)
         pygame.draw.rect(s, C_PANEL_LINE, rect, 1, border_radius=4)
-        # 图标
-        sprites.draw_ability_icon(s, kind, rect.centerx, rect.centery)
-        # 冷却遮罩：从底部往上盖，cd 剩余越多遮得越多
+        if not unlocked:
+            continue
+        # 图标（略偏上，给底部名称留位置）
+        sprites.draw_ability_icon(s, kind, rect.centerx, rect.y + 36)
+        # 冷却遮罩：从底部往上盖，cd 剩余越多遮得越多（先盖，再画键位/名称，免得文字也被压暗）
         if cd is not None and cd > 0:
             mask_h = int(rect.height * cd)
             mask = pygame.Rect(rect.x, rect.y + rect.height - mask_h, rect.width, mask_h)
             shade = pygame.Surface((mask.width, mask.height), pygame.SRCALPHA)
             shade.fill((10, 16, 26, 150))
             s.blit(shade, mask)
-        # 一次性道具：右下角标数量
+        # 左上角：按键（常驻，好记）
+        key_im = g.f_tiny.render(keys[i], True, C_ACCENT)
+        s.blit(key_im, (rect.x + 6, rect.y + 3))
+        # 底部：技能名（和觉醒横幅同名）
+        name = g.f_tiny.render(T(story.AWAKEN[kind][0]), True, C_DIM)
+        s.blit(name, name.get_rect(midbottom=(rect.centerx, rect.bottom - 5)))
+        # 一次性道具：右上角标数量
         if count is not None:
             num = g.f_panel.render(str(count), True, C_TEXT)
-            s.blit(num, (rect.right - num.get_width() - 4, rect.bottom - num.get_height() - 3))
+            s.blit(num, (rect.right - num.get_width() - 4, rect.y + 2))
 
 
 def _cd_frac(cd, total):
@@ -1420,9 +1524,20 @@ def mono_box(g):
 
 
 def mono_text_top(g, box):
-    """正文第一行的 y。4 行时上边距收窄（见 `mono_box`）。"""
-    pad = MONO_TOP_PAD_TIGHT if mono_rows(g) >= MONO_MAX_ROWS else MONO_TOP_PAD
-    return box.y + pad
+    """正文第一行的 y。4 行时上边距收窄；中文末行会压到「回车」时整段上移。
+
+    2026-11-30 作者截图：中文「我是谁？/这里是什么地方？」（2 行）的末行和左下「回车」
+    叠在一起 —— 英文字高 27、中文 48，2 行时中文会多溢出约 21px 到提示上。
+    和 `draw_dialog` 同一套做法：只把整段上移刚好够的那一点，框高和行高都不动。
+    """
+    rows = mono_rows(g)
+    pad = MONO_TOP_PAD_TIGHT if rows >= MONO_MAX_ROWS else MONO_TOP_PAD
+    top = box.y + pad
+    hint_top = box.bottom - 18 - g.f_small.get_height()
+    last_bottom = top + max(0, rows - 1) * MONO_LINE_H + g.f_mono.get_height()
+    if last_bottom > hint_top - 6:
+        top -= last_bottom - hint_top + 6
+    return top
 
 
 def _mono_paint(g, s, box, vis, typing, done=False, blink=True):
@@ -1487,41 +1602,99 @@ def _draw_monologue(g, s):
     s.blit(buf, box.topleft)
 
 
+def draw_map_card(g):
+    """进第二圣坛时翻开的地图：他的码（2026-12-01 作者选 B 方案）。
+
+    只在开场那句心声（`ACT6_M1`）还挂着的时候画 —— `Game.map_card` 由 `start_act6()` 置位，
+    心声一收就清掉。所以它是一张**过场卡片**，不是常驻 UI；玩家看完按回车，棋盘接手。
+    """
+    s = g.screen
+    veil = pygame.Surface((PLAY_W, WINDOW_H), pygame.SRCALPHA)
+    veil.fill((0, 0, 0, 175))
+    s.blit(veil, (0, 0))
+
+    mat = g.target
+    n = len(mat)
+    quiet = 4
+    side = 336
+    module = side // (n + quiet * 2)
+    cap_h = 64                                   # 卡片底部留一条白边写说明（别让它压到底下的心声框）
+    card = pygame.Surface((side, side + cap_h))
+    card.fill(C_PAPER)
+    for r in range(n):
+        for c in range(n):
+            if mat[r][c]:
+                card.fill(C_CELL_BLACK, ((c + quiet) * module, (r + quiet) * module,
+                                         module, module))
+    sub = g.f_small.render(T(story.MAP_CARD_SUB), True, C_CELL_BLACK)
+    card.blit(sub, sub.get_rect(center=(side // 2, side + cap_h // 2)))
+    x = (PLAY_W - side) // 2
+    y = 262
+    s.blit(card, (x, y))
+    pygame.draw.rect(s, C_ACCENT, (x - 1, y - 1, side + 2, side + cap_h + 2), 1)
+
+    center_txt(g, T(story.MAP_CARD_TITLE), (PLAY_W // 2, y - 30), g.f_main, C_ACCENT)
+
+
 def _draw_hint(g, s):
+    """系统提示：和第一幕的目标条**同一条线**（圣坛上沿之上 y=84）。
+
+    2026-12-01 作者：「像这种话就都放在圣坛上面吧，下面很容易注意不到」。
+    原来是画在屏幕最底部（`HINT_Y + 56`），第二圣坛那种静止画面里几乎看不见。
+    """
     lines = T(g.hint_text).split("\n")
     imgs = [g.f_main.render(ln, True, C_WARN) for ln in lines]
     bw = max(im.get_width() for im in imgs) + 48
     bh = 16 + 30 * len(imgs)
     plate = pygame.Rect(0, 0, bw, bh)
-    plate.center = (PLAY_W // 2, HINT_Y + 56)
-    s.fill(C_BG, plate)
-    pygame.draw.rect(s, C_WARN, plate, 1)
+    plate.center = (PLAY_W // 2, HINT_TOP_Y)
+    veil = pygame.Surface(plate.size, pygame.SRCALPHA)
+    veil.fill((8, 14, 22, 180))
+    s.blit(veil, plate.topleft)
+    pygame.draw.rect(s, C_WARN, plate, 1, border_radius=8)
     for i, im in enumerate(imgs):
         s.blit(im, im.get_rect(center=(plate.centerx, plate.top + 15 + 30 * i)))
 
 
 def _draw_awaken(g, s):
-    """天赋觉醒横幅：屏幕中央浮出技能图标 + 名字 + 按键，淡入淡出，不冻世界。"""
+    """天赋觉醒横幅：图标 + 名字 + 按键 + **效果说明**，淡入淡出，不冻世界。
+
+    2026-11-29 作者：「四个技能介绍的太简单，玩家很容易没弄明白这个技能的作用」。
+    原来这里只有名字和 `AWAKENED [E]`，玩家看完仍然不知道「按下去会发生什么」——
+    现在 `story.AWAKEN` 每项带一句效果说明（含真实数值），在这里折行画在按键下面。
+    """
     if g.awaken_t <= 0 or not g.awaken_kind:
         return
-    name, key = story.AWAKEN.get(g.awaken_kind, ("", ""))
+    entry = story.AWAKEN.get(g.awaken_kind, ("", "", ""))
+    name, key = entry[0], entry[1]
+    desc = entry[2] if len(entry) > 2 else ""
     # 淡入（前 0.3s）与淡出（后 0.5s）的 alpha
     t = g.awaken_total - g.awaken_t
     alpha = int(255 * min(1.0, t / 0.3, g.awaken_t / 0.5))
 
     cx = PLAY_W // 2
-    cy = WINDOW_H // 2 - 40
     icon_r = 26
 
     label = g.f_big.render(T(name), True, C_TEXT)
     key_im = g.f_mid.render(T("AWAKENED  ") + key, True, C_ACCENT)
-    # 动态尺寸：文字两行 + 图标，纵向居中排
-    pad = 20
-    text_w = max(label.get_width(), key_im.get_width())
+    desc_ims = []
+    for para in T(desc).split("\n"):
+        if not para.strip():
+            continue
+        for ln in wrap_text(g.f_main, para, AWAKEN_DESC_W):
+            desc_ims.append(g.f_main.render(ln, True, C_DIM))
+
+    pad, gap = 20, 8
+    h_desc = sum(im.get_height() + 4 for im in desc_ims) if desc_ims else 0
+    text_h = label.get_height() + gap + key_im.get_height()
+    if desc_ims:
+        text_h += gap + h_desc
+    text_w = max([label.get_width(), key_im.get_width()] + [im.get_width() for im in desc_ims])
     bw = icon_r * 2 + 24 + text_w + 40
-    bh = label.get_height() + key_im.get_height() + pad * 2 + 8
+    bh = max(icon_r * 2 + 32, text_h) + pad * 2
     plate = pygame.Rect(0, 0, bw, bh)
-    plate.center = (cx, cy)
+    # 抬高，底边压在 596 以上：开场那几句心声 / 对话框占 604~884，别被横幅盖住
+    plate.center = (cx, max(200, 596 - bh // 2))
 
     surf = pygame.Surface((bw, bh), pygame.SRCALPHA)
     pygame.draw.rect(surf, (10, 16, 26, 220), surf.get_rect(), border_radius=12)
@@ -1534,11 +1707,15 @@ def _draw_awaken(g, s):
     k = 0.5 + 0.5 * math.sin((g.awaken_total - g.awaken_t) * 2 * math.pi * TEACH_PULSE_HZ)
     pygame.draw.circle(surf, (*C_ACCENT, int(90 * k)), (icx, bh // 2), icon_r + 7 + int(3 * k), 1)
     sprites.draw_ability_icon(surf, g.awaken_kind, icx, bh // 2)
-    # 文字：两行居中于图标右侧区域
+    # 文字：名字 / 按键 / 效果说明，整块垂直居中于图标右侧
     tx = icon_r * 2 + 28
-    label_y = (bh - label.get_height() - key_im.get_height() - 8) // 2
-    surf.blit(label, (tx, label_y))
-    surf.blit(key_im, (tx, label_y + label.get_height() + 8))
+    ty = (bh - text_h) // 2
+    surf.blit(label, (tx, ty))
+    surf.blit(key_im, (tx, ty + label.get_height() + gap))
+    dy = ty + label.get_height() + gap + key_im.get_height() + gap
+    for im in desc_ims:
+        surf.blit(im, (tx, dy))
+        dy += im.get_height() + 4
 
     surf.set_alpha(alpha)
     s.blit(surf, plate)
@@ -1780,6 +1957,12 @@ def draw_dialog(g):
     shown = min(total, int(g.dlg_t * DLG_CPS))
     vis, typing = _reveal(lines, shown)
     top = box.y + 44
+    # 一行字占满 4 行时，末行会压到左下「回车」提示（中文实测 12px、英文 10px）。
+    # 整段上移刚好够的那一点，框高和行高都不动；3 行及以下不会触发，版面照旧。
+    hint_top = box.bottom - 18 - g.f_small.get_height()
+    last_bottom = top + max(0, len(lines) - 1) * DLG_LINE_H + g.f_dlg.get_height()
+    if last_bottom > hint_top - 10:
+        top -= last_bottom - hint_top + 10
     for i, ln in enumerate(vis):
         s.blit(g.f_dlg.render(ln, True, C_TEXT), (box.x + DLG_PAD, top + i * DLG_LINE_H))
     if typing and vis:
@@ -1853,21 +2036,16 @@ def draw_end(g: "Game"):
         center_txt(g, T("PRESS ENTER"), (PLAY_W // 2, y_enter), g.f_main, C_ERASING)
 
 
-PAUSE_OPTIONS = ("CONTINUE", "LANGUAGE", "RESTART ACT", "QUIT TO TITLE")
+PAUSE_OPTIONS = ("CONTINUE", "RESTART ACT", "QUIT TO TITLE")   # 语言已移到封面（2026-11-30）
 
 
 def _pause_label(g: "Game", i):
-    """暂停菜单第 i 项的文字。语言项显示「语言：ENGLISH / 中文」——
-    当前值随 `g.lang` 变，所以不把整串塞进译文表。"""
-    if i == 1:
-        value = "ENGLISH" if g.lang == "en" else "中文"
-        sep = "：" if g.lang == "zh" else ":  "       # 中文用全角冒号
-        return T("LANGUAGE") + sep + value
+    """暂停菜单第 i 项的文字。语言不在这里了（2026-11-30 移到封面）。"""
     return T(PAUSE_OPTIONS[i])
 
 
 def draw_pause(g: "Game"):
-    """ESC 暂停菜单：半透明遮罩盖住世界，中央四选项，W/S 或方向键切换、回车确认。"""
+    """ESC 暂停菜单：半透明遮罩盖住世界，中央三项（语言在封面选），W/S 或方向键切换、回车确认。"""
     s = g.screen
     veil = pygame.Surface((WINDOW_W, WINDOW_H), pygame.SRCALPHA)
     veil.fill((0, 0, 0, 180))

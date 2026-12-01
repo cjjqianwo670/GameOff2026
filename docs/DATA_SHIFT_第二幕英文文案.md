@@ -87,6 +87,7 @@
 | 时机 | 英文 | 备注 |
 | --- | --- | --- |
 | 第二幕完成 | `STEP INTO THE ALTAR` | 复用第一幕同一句，不新写 |
+| 捡到剑之后（2026-11-30） | `TRY [U] TO SWING` | 收尾多留一段试剑时间；挥过一次就提前收尾 |
 
 > `SOMETHING ELSE IS MOVING.`（紫怪进场）2026-11-12 改成了心声 `MONO_PURPLE_IN`（见上）。
 > `ROW n WIPED.`（清行）整条去掉：第一次清行走 `A2_M4` 独白，之后静默 —— 玩家看画面就知道是哪条线。
@@ -136,6 +137,7 @@ A2_PURPLE_IN = "SOMETHING ELSE IS MOVING."
 A2_WIPE_ROW = "ROW %d WIPED."          # 1~25
 A2_WIPE_COL = "COLUMN %d WIPED."       # 1~25
 # STEP_INTO_ALTAR 复用第一幕
+TRY_SWORD = "TRY [U] TO SWING"        # 第二幕收尾：捡到剑后给一段试挥时间
 
 # 结尾
 ACT2_TITLE = "ACT 2 \u2014 END"

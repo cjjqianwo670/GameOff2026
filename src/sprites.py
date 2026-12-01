@@ -507,7 +507,7 @@ def _draw_map_item(s, px, py, t, ground=True):
 
 # ==== 技能图标（2026-11-16 道具系统）====
 # 每个技能一个小图标：按名字画成一眼能认的像素符号，放在物品栏下方。
-# kind: "timeslow" 时停 / "dash" 冲刺 / "decoy" 诱饵 / "scroll" 卷轴
+# kind: "timeslow" 时停 / "dash" 冲刺 / "decoy" 诱饵
 
 def draw_ability_icon(s, kind, cx, cy):
     """技能图标：cx/cy 是中心，40px 见方。"""
@@ -517,8 +517,6 @@ def draw_ability_icon(s, kind, cx, cy):
         _icon_dash(s, cx, cy)
     elif kind == "decoy":
         _icon_decoy(s, cx, cy)
-    elif kind == "scroll":
-        _icon_scroll(s, cx, cy)
 
 
 def _icon_timeslow(s, cx, cy):
@@ -560,20 +558,3 @@ def _icon_decoy(s, cx, cy):
     pygame.draw.arc(s, q, pygame.Rect(cx - 6, cy - 13, 12, 9), 0, 3.14, 2)
     pygame.draw.line(s, q, (cx + 5, cy - 10), (cx + 5, cy - 7), 2)
     pygame.draw.circle(s, q, (cx + 5, cy - 4), 1)
-
-
-def _icon_scroll(s, cx, cy):
-    """卷轴：横着的纸卷 + 两端卷起的轴。"""
-    paper = (235, 226, 200)
-    rod = (160, 120, 70)
-    # 两端的轴
-    pygame.draw.rect(s, C_OUTLINE, pygame.Rect(cx - 14, cy - 8, 5, 16), border_radius=2)
-    pygame.draw.rect(s, rod, pygame.Rect(cx - 13, cy - 7, 3, 14))
-    pygame.draw.rect(s, C_OUTLINE, pygame.Rect(cx + 9, cy - 8, 5, 16), border_radius=2)
-    pygame.draw.rect(s, rod, pygame.Rect(cx + 10, cy - 7, 3, 14))
-    # 中间的纸
-    pygame.draw.rect(s, C_OUTLINE, pygame.Rect(cx - 10, cy - 6, 20, 12), border_radius=2)
-    pygame.draw.rect(s, paper, pygame.Rect(cx - 9, cy - 5, 18, 10))
-    # 纸上两道字迹
-    pygame.draw.line(s, C_OUTLINE, (cx - 7, cy - 2), (cx + 7, cy - 2), 1)
-    pygame.draw.line(s, C_OUTLINE, (cx - 7, cy + 2), (cx + 5, cy + 2), 1)

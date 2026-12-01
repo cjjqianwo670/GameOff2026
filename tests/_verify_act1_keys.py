@@ -57,10 +57,11 @@ def put(g, cell):
 # --- 行为：站在老者旁边，按 Q 没反应，按 T 才开口 ---
 g = to_roam(new_game())
 run(g, 0.2)
-reveal_once(g)                                   # 先照过灰域，才允许喊老者（2026-11-14）
+g.talked = False                                 # 这一段就是要测对话（to_roam 会跳过它）
+g.call_armed = False
 go_to_oldman(g)
 run(g, 0.1)
-check("走到老者旁边会提示 CALL OUT", g.prompt_text == story.PROMPT_CALL, repr(g.prompt_text))
+check("走到老者旁边会提示 TALK", g.prompt_text == story.PROMPT_CALL, repr(g.prompt_text))
 
 g.handle_event(ev(LETTER["Q"]))
 check("按 Q（旧代码里被当成 T）不会开始对话", g.state == "FREE_ROAM", g.state)

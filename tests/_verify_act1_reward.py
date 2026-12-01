@@ -89,11 +89,11 @@ check("地图说明指向第二圣坛", g.hint_text == story.ITEM_MAP, repr(g.hi
 shot(g, "17_bag_with_map.png")
 
 g.draw()
-# 物品栏：8 个格子（边框色能在面板下半区找到）
+# 物品栏：4 个格子（2026-12-01 作者：8 → 4，边框色能在面板下半区找到）
 bag_zone = pygame.Rect(panel_x, 438, 468, 150)
 found = any(g.canvas.get_at((x, y))[:3] == C_PANEL_LINE
             for x in range(bag_zone.left, bag_zone.right, 3)
             for y in range(bag_zone.top, bag_zone.bottom, 3))
-check("右侧出现 8 格物品栏（能找到格子边框）", found)
+check("右侧出现 4 格物品栏（能找到格子边框）", found)
 
 finish(TITLE)

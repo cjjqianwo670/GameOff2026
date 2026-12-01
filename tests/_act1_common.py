@@ -11,6 +11,15 @@ import sys
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
+# 语言设置落在临时文件里（不碰真实 home）：每个测试进程开跑前删一次，
+# 保证新局默认是英文 —— 要验「记住语言」的用例显式 new_game(load_settings=True)。
+_SETTINGS_TMP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_tmp_settings.json")
+os.environ["DATA_SHIFT_SETTINGS"] = _SETTINGS_TMP      # 强制覆盖：别指到真实 home
+try:
+    os.remove(_SETTINGS_TMP)
+except OSError:
+    pass
+
 # 2026-11-14：测试搬进仓库的 tests/。路径不再写死 —— 从本文件位置推两级就是仓库根，
 # 换机器 / 换盘符都不用改（以前这里是 "D:/GameOff/GameOff2026"，一处失效就全线红）。
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -25,9 +34,10 @@ WIN = pygame.display.set_mode((1360, 1000))
 RESULTS = []
 
 
-def new_game():
+def new_game(load_settings=False):
+    """新开一局。默认**不读**玩家设置（测试要确定从英文起）；验持久化时传 True。"""
     from src.game import Game
-    g = Game(WIN)
+    g = Game(WIN, load_settings=load_settings)
     g.start_act()
     return g
 
@@ -46,6 +56,8 @@ def to_battle(g):
     skip_intro(g)
     if g.state == "INTRO":
         g.enter_tutorial()
+    g.opening_done = True          # 跳过开场演出（「老者赶走红怪」2026-11-28 起在出生时播）
+    g.talked = True                # 跳过对话（第一幕过关强制说过话，见 game.py 的 enter_clear 闸门）
     g.enter_free_roam()
     g.start_gap()
     for _ in range(int(GAP_SECONDS * 60) + 2):
@@ -59,6 +71,8 @@ def to_roam(g):
     skip_intro(g)
     if g.state == "INTRO":
         g.enter_tutorial()
+    g.opening_done = True          # 跳过开场演出（「老者赶走红怪」2026-11-28 起在出生时播）
+    g.talked = True                # 跳过对话（第一幕过关强制说过话，见 game.py 的 enter_clear 闸门）
     g.enter_free_roam()
     return g
 
@@ -133,6 +147,8 @@ def clear_board(g, limit=1200):
         g.player.cell = (r, c)
         g.player.pos.update(cell_center(r, c))
     wave0 = getattr(g, "act1_wave", 1)
+    # 第一幕清屏强制「跟老者说过话」（2026-11-28 的通关闸门）；这个助手语义就是跳过剧情
+    g.talked = True
     fill_must(g)
     for _ in range(limit):
         auto_mono(g)

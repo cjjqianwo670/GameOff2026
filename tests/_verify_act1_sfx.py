@@ -152,13 +152,14 @@ g4.player.cell = PLAYER_START_CELL          # 必须落在本幕必涂格上：�
 g4.player.pos.update(cell_center(*PLAYER_START_CELL))
 probe("anomaly", lambda: g4.cast_anomaly())
 
-# 挥杖（老者驱赶，直接测 wave + staff 触发点：调 update_roam 到 1.6s）
+# 挥杖（老者驱赶，直接测 wave + staff 触发点：调 update_opening_scene 到 1.6s）
+# 2026-11-28：开场演出从 update_roam 拆成独立方法（提前到出生时播）。
 g5 = to_roam(new_game())
 g5.audio = make_audio_with_probe(g5)
 calls.clear()
 # 直接模拟那一帧的触发：cs_flee 变 True 时 play staff
 g5.cs_t = 1.6
-g5.update_roam(1 / 60)
+g5.update_opening_scene(1 / 60)
 check("事件触发 staff  ", "staff" in calls, "实际 %s" % calls)
 
 # 受伤（红怪 hit）

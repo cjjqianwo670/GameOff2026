@@ -5,3 +5,5 @@ tests/_shots/
 build/
 dist/
 web_build/
+web_cdn/
+tests/_tmp_settings.json
