@@ -158,6 +158,12 @@ Game Off 2026 · theme **SHIFT** · Python + pygame · 5 acts · English / 中�
 
 ## 运行
 
+**Windows 免安装版（38MB）**：[DATA_SHIFT_windows_x64.zip](https://github.com/cjjqianwo670/GameOff2026/releases/download/v1.0/DATA_SHIFT_windows_x64.zip)
+—— 解压后运行 `DATA SHIFT.exe`。**整包保留**，中文字体在 `_internal/src/assets/fonts/` 里，单独把 exe 挪出去会满屏方框。
+（这个 zip 就是 itch 页面上那条 `External file` 的下载源，见《工作日志》2026-12-02 02:20。）
+
+从源码跑：
+
 ```bash
 pip install pygame-ce segno
 python src/main.py        # 从项目根目录执行；也可以 python -m src.main
